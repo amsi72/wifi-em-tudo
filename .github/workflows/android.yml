@@ -1,1 +1,37 @@
+name: WiFi DB - Android APK
 
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar codigo do repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Preparar Gradle
+        working-directory: android-app
+        run: chmod +x gradlew
+
+      - name: Compilar APK de teste
+        working-directory: android-app
+        run: ./gradlew assembleDebug
+
+      - name: Disponibilizar APK para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: WiFi-DB-APK
+          path: android-app/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
