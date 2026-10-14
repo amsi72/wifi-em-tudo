@@ -1,0 +1,7 @@
+Projeto Android nativo Wi-Fi — Em TUDO dai graças
+
+Recursos: biometria do Android (API 28+), funcionamento offline, pesquisa, QR Code, copiar senha, adicionar, editar e excluir redes.
+
+Para gerar o APK: abra a pasta no Android Studio recente, aguarde o Gradle sincronizar e use Build > Build APK(s).
+
+Observação: este pacote contém o projeto-fonte; o ambiente que gerou este arquivo não possui Android SDK/Gradle instalados para compilar o APK binário aqui.

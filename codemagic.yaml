@@ -1,0 +1,20 @@
+workflows:
+  wifi-android-apk:
+    name: Em TUDO dai graças - APK Android
+    max_build_duration: 60
+    instance_type: linux_x2
+    scripts:
+      - name: Conferir ambiente de compilação
+        script: |
+          java -version
+          gradle --version
+      - name: Configurar SDK Android
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android-app/local.properties"
+      - name: Compilar APK de teste
+        script: |
+          cd "$CM_BUILD_DIR/android-app"
+          gradle --no-daemon assembleDebug
+    artifacts:
+      - android-app/app/build/outputs/apk/debug/*.apk
+      - android-app/app/build/outputs/apk/debug/output-metadata.json

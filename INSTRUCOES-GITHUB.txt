@@ -1,0 +1,19 @@
+EM TUDO DAI GRACAS — PACOTE ANDROID PARA CODEMAGIC
+
+O pacote contém o arquivo codemagic.yaml na raiz e o projeto Android dentro de android-app/.
+O app inclui 143 redes do arquivo original, pesquisa, QR Code, cópia de senha, tema, e cadastro/edição/exclusão local. A autenticação biométrica depende de o aparelho ter biometria configurada.
+
+IMPORTANTE: o arquivo redes.json contém nomes de redes Wi-Fi e senhas. Mantenha o repositório PRIVADO e autorize o Codemagic somente a este repositório. Não publique este pacote em local público.
+
+COMO ENVIAR AO GITHUB PELO NAVEGADOR:
+1. Extraia este ZIP no computador (botão direito > Extrair tudo).
+2. Abra https://github.com/amsi72/wifi-em-tudo
+3. Clique em "Add file" > "Upload files".
+4. Abra a pasta extraída e selecione os itens da RAIZ do pacote: codemagic.yaml, INSTRUCOES-CODEMAGIC.txt, INSTRUCOES-GITHUB.txt e a pasta android-app.
+   Se o navegador não permitir arrastar a pasta android-app inteira, entre nela e envie os arquivos/pastas em etapas, preservando exatamente os caminhos.
+5. Aguarde o envio e clique em "Commit changes".
+6. Volte ao Codemagic e clique em "Check for configuration files". O arquivo codemagic.yaml deve ser reconhecido.
+
+Não envie apenas o arquivo ZIP ao repositório; é necessário enviar o conteúdo extraído mantendo a estrutura de pastas.
+
+STATUS: o pacote está reconstruído e preparado para envio, mas a compilação na nuvem ainda precisa ser executada. Não há garantia de APK funcional até o Codemagic terminar a compilação com sucesso e o APK ser instalado/testado no aparelho.
