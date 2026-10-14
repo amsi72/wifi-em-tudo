@@ -8,7 +8,7 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Baixar codigo do repositorio
@@ -19,15 +19,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      - name: Preparar Gradle
-        working-directory: android-app
-        run: chmod +x gradlew
+      - name: Instalar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Compilar APK de teste
         working-directory: android-app
-        run: ./gradlew assembleDebug
+        run: gradle assembleDebug
 
       - name: Disponibilizar APK para download
         uses: actions/upload-artifact@v4
