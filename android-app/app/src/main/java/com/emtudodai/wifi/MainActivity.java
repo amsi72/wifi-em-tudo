@@ -210,9 +210,6 @@ public class MainActivity extends Activity {
             root.addView(logo, new LinearLayout.LayoutParams(-1, dp(100)));
         }
 
-        TextView title = text("Em TUDO dai graças", 21, true);
-        title.setGravity(Gravity.CENTER);
-        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
         TextView subtitle = text("Gerenciador de redes Wi-Fi", 13, false);
         subtitle.setTextColor(muted());
         subtitle.setGravity(Gravity.CENTER);
@@ -235,9 +232,6 @@ public class MainActivity extends Activity {
         searchParams.setMargins(dp(2), dp(8), dp(2), dp(4));
         root.addView(search, searchParams);
 
-        TextView hint = text("Digite pelo menos parte do nome. A lista aparecerá conforme você pesquisar.", 12, false);
-        hint.setTextColor(muted());
-        root.addView(hint);
 
         listBox = new LinearLayout(this);
         listBox.setOrientation(LinearLayout.VERTICAL);
