@@ -15,6 +15,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
+import android.app.KeyguardManager;
+import android.graphics.drawable.GradientDrawable;
 import android.widget.*;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -102,9 +104,13 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static final int REQUEST_DEVICE_CREDENTIAL = 7401;
+    private static final String APP_PASSWORD = "98074"; // Senha recuperada do HTML original.
+    private boolean authFallbackShown = false;
+
     private void showAuth() {
         if (Build.VERSION.SDK_INT < 28) {
-            buildUI();
+            showFallbackAuth();
             return;
         }
         try {
@@ -116,23 +122,74 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> Toast.makeText(MainActivity.this, "Biometria não reconhecida. Tente novamente.", Toast.LENGTH_SHORT).show());
                 }
                 @Override public void onAuthenticationError(int code, CharSequence message) {
-                    runOnUiThread(() -> {
-                        Toast.makeText(MainActivity.this, "Autenticação: " + message, Toast.LENGTH_LONG).show();
-                        finish();
-                    });
+                    runOnUiThread(() -> showFallbackAuth());
                 }
             };
             BiometricPrompt prompt = new BiometricPrompt.Builder(this)
                     .setTitle("Em TUDO dai graças")
                     .setSubtitle("Acesso às redes Wi-Fi")
                     .setDescription("Confirme sua identidade para abrir o aplicativo.")
-                    .setNegativeButton("Cancelar", getMainExecutor(), (dialog, which) -> finish())
+                    .setNegativeButton("Usar outra forma de acesso", getMainExecutor(),
+                            (dialog, which) -> showFallbackAuth())
                     .build();
             cancellationSignal = new CancellationSignal();
             prompt.authenticate(cancellationSignal, getMainExecutor(), callback);
         } catch (Exception e) {
-            Toast.makeText(this, "Erro ao iniciar a autenticação biométrica.", Toast.LENGTH_LONG).show();
-            finish();
+            showFallbackAuth();
+        }
+    }
+
+    private void showFallbackAuth() {
+        if (authFallbackShown || isFinishing()) return;
+        authFallbackShown = true;
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (Build.VERSION.SDK_INT >= 21 && keyguard != null && keyguard.isKeyguardSecure()) {
+            try {
+                android.content.Intent intent = keyguard.createConfirmDeviceCredentialIntent(
+                        "Desbloquear aplicativo", "Confirme o PIN, a senha ou o padrão do aparelho.");
+                if (intent != null) {
+                    startActivityForResult(intent, REQUEST_DEVICE_CREDENTIAL);
+                    return;
+                }
+            } catch (Exception ignored) { }
+        }
+        showAppPasswordDialog();
+    }
+
+    private void showAppPasswordDialog() {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        input.setHint("Senha de acesso");
+        input.setPadding(dp(14), dp(12), dp(14), dp(12));
+        new AlertDialog.Builder(this)
+                .setTitle("Acesso protegido")
+                .setMessage("Digite a senha padrão do aplicativo.")
+                .setView(input)
+                .setCancelable(false)
+                .setPositiveButton("Entrar", (dialog, which) -> {
+                    if (APP_PASSWORD.equals(input.getText().toString())) {
+                        buildUI();
+                    } else {
+                        authFallbackShown = false;
+                        Toast.makeText(this, "Senha incorreta.", Toast.LENGTH_SHORT).show();
+                        showAppPasswordDialog();
+                    }
+                })
+                .setNegativeButton("Sair", (dialog, which) -> finish())
+                .show();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_DEVICE_CREDENTIAL) {
+            if (resultCode == RESULT_OK) buildUI();
+            else {
+                authFallbackShown = false;
+                showAppPasswordDialog();
+            }
         }
     }
 
@@ -167,9 +224,16 @@ public class MainActivity extends Activity {
         search.setTextColor(fg());
         search.setHintTextColor(muted());
         search.setCompoundDrawablePadding(dp(8));
-        search.setPadding(dp(12), dp(10), dp(12), dp(10));
-        search.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent()));
-        root.addView(search, new LinearLayout.LayoutParams(-1, -2));
+        search.setPadding(dp(16), dp(12), dp(16), dp(12));
+        GradientDrawable searchPill = new GradientDrawable();
+        searchPill.setShape(GradientDrawable.RECTANGLE);
+        searchPill.setCornerRadius(dp(999));
+        searchPill.setColor(card());
+        searchPill.setStroke(dp(1), accent());
+        search.setBackground(searchPill);
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(52));
+        searchParams.setMargins(dp(2), dp(8), dp(2), dp(4));
+        root.addView(search, searchParams);
 
         TextView hint = text("Digite pelo menos parte do nome. A lista aparecerá conforme você pesquisar.", 12, false);
         hint.setTextColor(muted());
