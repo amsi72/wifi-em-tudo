@@ -1,479 +1,494 @@
+
 package com.emtudodai.wifi;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.hardware.biometrics.BiometricPrompt;
-import android.os.Build;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.CancellationSignal;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.Typeface;
+import android.hardware.biometrics.BiometricPrompt;
 import android.view.Gravity;
-import android.view.View;
-import android.view.ViewGroup;
-import android.view.inputmethod.InputMethodManager;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
-import android.text.Editable;
+import android.widget.*;
 import android.text.TextWatcher;
-import android.util.TypedValue;
+import android.text.Editable;
 
 import com.google.zxing.BarcodeFormat;
-import com.google.zxing.EncodeHintType;
 import com.google.zxing.MultiFormatWriter;
 import com.google.zxing.common.BitMatrix;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    private final ArrayList<Net> networks = new ArrayList<>();
+
+    private LinearLayout root, listBox;
+    private EditText search;
+    private final ArrayList<Net> nets = new ArrayList<>();
     private SharedPreferences prefs;
     private Executor executor;
     private CancellationSignal cancellationSignal;
 
-    private LinearLayout root, header, listBox;
-    private EditText search;
-    private TextView title, subtitle, hint;
-    private boolean dark;
-    private int bg, panel, fg, muted, accent, fieldBg, line;
-    private String currentQuery = "";
-
-    private static class Net {
-        String ssid, sec, pass;
-        Net(String s, String t, String p) { ssid=s; sec=t; pass=p; }
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
+    private TextView tv(String text, int size) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(size);
+        t.setPadding(dp(8), dp(8), dp(8), dp(8));
+        return t;
+    }
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
         prefs = getSharedPreferences("wifi", MODE_PRIVATE);
         executor = Executors.newSingleThreadExecutor();
-        dark = prefs.getBoolean("dark_theme", false);
+
         load();
         showAuth();
     }
 
+    private void load() {
+        nets.clear();
+
+        try {
+            String data = prefs.getString("nets", "");
+
+            if (data.isEmpty()) {
+                int resourceId = getResources().getIdentifier(
+                    "redes", "raw", getPackageName()
+                );
+
+                if (resourceId == 0) {
+                    return;
+                }
+
+                try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(
+                        getResources().openRawResource(resourceId),
+                        java.nio.charset.StandardCharsets.UTF_8
+                    )
+                )) {
+                    StringBuilder content = new StringBuilder();
+                    String line;
+
+                    while ((line = reader.readLine()) != null) {
+                        content.append(line);
+                    }
+
+                    data = content.toString();
+                }
+            }
+
+            JSONArray array = new JSONArray(data);
+
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject obj = array.getJSONObject(i);
+                JSONArray security = obj.optJSONArray("security");
+
+                String sec = (security != null && security.length() > 0)
+                    ? security.optString(0, "WPA2")
+                    : "WPA2";
+
+                nets.add(new Net(
+                    obj.optString("ssid", ""),
+                    sec,
+                    obj.optString("password", "")
+                ));
+            }
+
+        } catch (Exception e) {
+            Toast.makeText(
+                this,
+                "Não foi possível carregar as redes.",
+                Toast.LENGTH_LONG
+            ).show();
+        }
+    }
+
     private void showAuth() {
-        if (Build.VERSION.SDK_INT < 30) {
+        if (Build.VERSION.SDK_INT < 28) {
             buildUI();
             return;
         }
-        BiometricPrompt prompt = new BiometricPrompt.Builder(this)
-                .setTitle("Em TUDO dai graças")
-                .setSubtitle("Desbloqueie para ver suas redes Wi-Fi")
-                .setDescription("Use sua biometria ou o método de desbloqueio do aparelho.")
-                .setNegativeButton("Cancelar", getMainExecutor(),
-                        (dialog, which) -> finish())
-                .build();
-        cancellationSignal = new CancellationSignal();
-        prompt.authenticate(cancellationSignal, getMainExecutor(),
+
+        try {
+            BiometricPrompt.AuthenticationCallback callback =
                 new BiometricPrompt.AuthenticationCallback() {
-                    @Override public void onAuthenticationSucceeded(
-                            BiometricPrompt.AuthenticationResult result) {
+
+                    @Override
+                    public void onAuthenticationSucceeded(
+                        BiometricPrompt.AuthenticationResult result
+                    ) {
                         runOnUiThread(() -> buildUI());
                     }
-                    @Override public void onAuthenticationFailed() {
+
+                    @Override
+                    public void onAuthenticationFailed() {
                         // Permite tentar novamente.
                     }
-                    @Override public void onAuthenticationError(int code, CharSequence message) {
-                        if (!isFinishing()) finish();
+
+                    @Override
+                    public void onAuthenticationError(
+                        int errorCode,
+                        CharSequence errString
+                    ) {
+                        runOnUiThread(() -> {
+                            Toast.makeText(
+                                MainActivity.this,
+                                "Autenticação: " + errString,
+                                Toast.LENGTH_LONG
+                            ).show();
+
+                            finish();
+                        });
                     }
-                });
-    }
+                };
 
-    private void load() {
-        networks.clear();
-        String raw = prefs.getString("nets", "[]");
-        try {
-            JSONArray a = new JSONArray(raw);
-            for (int i=0; i<a.length(); i++) {
-                JSONObject o = a.getJSONObject(i);
-                networks.add(new Net(o.optString("ssid"), o.optString("sec", "WPA2"),
-                        o.optString("pass")));
-            }
-        } catch (Exception ignored) {}
-    }
+            BiometricPrompt prompt = new BiometricPrompt.Builder(this)
+                .setTitle("Em TUDO dai graças")
+                .setSubtitle("Acesso às redes Wi-Fi")
+                .setDescription(
+                    "Confirme sua identidade para abrir o aplicativo."
+                )
+                .setNegativeButton(
+                    "Cancelar",
+                    getMainExecutor(),
+                    (dialog, which) -> finish()
+                )
+                .build();
 
-    private void save() {
-        JSONArray a = new JSONArray();
-        try {
-            for (Net n : networks) {
-                JSONObject o = new JSONObject();
-                o.put("ssid", n.ssid); o.put("sec", n.sec); o.put("pass", n.pass);
-                a.put(o);
-            }
-        } catch (Exception ignored) {}
-        prefs.edit().putString("nets", a.toString()).apply();
-    }
+            cancellationSignal = new CancellationSignal();
 
-    private void colors() {
-        bg = dark ? Color.rgb(18,22,29) : Color.rgb(245,247,250);
-        panel = dark ? Color.rgb(31,38,49) : Color.WHITE;
-        fg = dark ? Color.rgb(242,245,249) : Color.rgb(28,37,50);
-        muted = dark ? Color.rgb(174,184,198) : Color.rgb(99,110,126);
-        accent = dark ? Color.rgb(130,177,255) : Color.rgb(35,95,190);
-        fieldBg = dark ? Color.rgb(39,47,60) : Color.WHITE;
-        line = dark ? Color.rgb(64,75,91) : Color.rgb(218,224,232);
+            // Correção: fornece um CancellationSignal válido.
+            prompt.authenticate(
+                cancellationSignal,
+                getMainExecutor(),
+                callback
+            );
+
+        } catch (Exception e) {
+            Toast.makeText(
+                this,
+                "Erro ao iniciar a autenticação.",
+                Toast.LENGTH_LONG
+            ).show();
+            finish();
+        }
     }
 
     private void buildUI() {
-        colors();
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(14), dp(18), dp(18));
-        root.setBackgroundColor(bg);
+        root.setPadding(dp(16), dp(18), dp(16), dp(16));
+        root.setBackgroundColor(Color.rgb(245, 247, 250));
+        setContentView(root);
 
-        ScrollView page = new ScrollView(this);
-        page.setFillViewport(true);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-
-        header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.setGravity(Gravity.CENTER_HORIZONTAL);
-        header.setPadding(0, dp(4), 0, dp(12));
-
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.logo_em_tudo);
-        logo.setAdjustViewBounds(true);
-        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        header.addView(logo, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(108)));
-
-        title = text("Em TUDO dai graças", 23, true, fg);
+        TextView title = tv("🙏 Em TUDO dai graças", 21);
         title.setGravity(Gravity.CENTER);
-        title.setVisibility(View.GONE); // A logo já contém a identificação visual.
-        header.addView(title);
-        subtitle = text("Suas redes Wi-Fi, organizadas e protegidas", 14, false, muted);
+        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView subtitle = tv(
+            "Gerenciador de redes Wi-Fi • offline", 13
+        );
         subtitle.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
-        sp.topMargin = dp(4);
-        header.addView(subtitle, sp);
-        content.addView(header);
+        root.addView(subtitle);
 
         search = new EditText(this);
-        search.setSingleLine(true);
-        search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        search.setHint("Digite o nome da rede para buscar");
-        search.setHintTextColor(muted);
-        search.setTextColor(fg);
-        search.setPadding(dp(14), dp(12), dp(14), dp(12));
-        search.setBackground(roundBg(fieldBg, line));
-        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, -2);
-        ep.topMargin = dp(8);
-        content.addView(search, ep);
-
-        hint = text("Digite o nome de uma rede para encontrá-la.", 14, false, muted);
-        hint.setGravity(Gravity.CENTER);
-        hint.setPadding(dp(8), dp(26), dp(8), dp(18));
-        content.addView(hint);
+        search.setHint("Digite o nome da rede...");
+        root.addView(search, new LinearLayout.LayoutParams(-1, -2));
 
         listBox = new LinearLayout(this);
         listBox.setOrientation(LinearLayout.VERTICAL);
-        content.addView(listBox);
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.VERTICAL);
-        Button add = button("+ Adicionar rede", true);
-        add.setOnClickListener(v -> editNetwork(-1));
-        actions.addView(add, new LinearLayout.LayoutParams(-1, dp(50)));
-        Button theme = button(dark ? "☀ Usar tema claro" : "☾ Usar tema escuro", false);
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, dp(46));
-        tp.topMargin = dp(9);
-        theme.setOnClickListener(v -> {
-            dark = !dark;
-            prefs.edit().putBoolean("dark_theme", dark).apply();
-            buildUI();
-        });
-        actions.addView(theme, tp);
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
-        ap.topMargin = dp(12);
-        content.addView(actions, ap);
-
-        page.addView(content);
-        root.addView(page, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(root);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(listBox);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
-            @Override public void onTextChanged(CharSequence s, int st, int before, int count) {
-                currentQuery = s.toString();
-                render(currentQuery);
+            @Override
+            public void beforeTextChanged(
+                CharSequence s, int start, int count, int after
+            ) {}
+
+            @Override
+            public void onTextChanged(
+                CharSequence s, int start, int before, int count
+            ) {
+                render(s.toString());
             }
-            @Override public void afterTextChanged(Editable e) {}
+
+            @Override
+            public void afterTextChanged(Editable e) {}
         });
+
+        LinearLayout buttons = new LinearLayout(this);
+
+        Button add = new Button(this);
+        add.setText("➕ Adicionar rede");
+        add.setOnClickListener(v -> dialog(null));
+
+        Button theme = new Button(this);
+        theme.setText("🌙 Tema");
+        theme.setOnClickListener(v -> toggleTheme());
+
+        buttons.addView(add, new LinearLayout.LayoutParams(0, -2, 1));
+        buttons.addView(theme, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(buttons);
+
         render("");
     }
 
     private void render(String query) {
         if (listBox == null) return;
+
         listBox.removeAllViews();
-        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        if (q.isEmpty()) {
-            hint.setText("Digite o nome de uma rede para encontrá-la.");
-            hint.setVisibility(View.VISIBLE);
-            return;
-        }
-        int found = 0;
-        for (int i=0; i<networks.size(); i++) {
-            Net n = networks.get(i);
-            if (!n.ssid.toLowerCase(Locale.ROOT).contains(q)) continue;
-            final int index = i;
-            found++;
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(dp(15), dp(13), dp(15), dp(13));
-            card.setBackground(roundBg(panel, line));
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
-            cp.topMargin = dp(8);
-            listBox.addView(card, cp);
+        String normalized = query.toLowerCase(Locale.ROOT);
 
-            TextView name = text(n.ssid, 18, true, fg);
-            card.addView(name);
-            TextView security = text(n.sec, 13, false, muted);
-            LinearLayout.LayoutParams secp = new LinearLayout.LayoutParams(-1, -2);
-            secp.topMargin = dp(3);
-            card.addView(security, secp);
+        for (Net net : nets) {
+            if (!normalized.isEmpty()
+                && !net.ssid.toLowerCase(Locale.ROOT).contains(normalized)) {
+                continue;
+            }
 
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-            rp.topMargin = dp(9);
-            card.addView(row, rp);
-            Button view = smallButton("Ver QR / senha", true);
-            view.setOnClickListener(v -> showNetwork(index));
-            row.addView(view, new LinearLayout.LayoutParams(0, dp(42), 1));
-            Button edit = smallButton("Editar", false);
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, dp(42), 1);
-            bp.leftMargin = dp(8);
-            edit.setOnClickListener(v -> editNetwork(index));
-            row.addView(edit, bp);
+            TextView item = tv("🔒 " + net.ssid + " • " + net.sec, 16);
+            item.setBackgroundColor(Color.WHITE);
+            item.setOnClickListener(v -> showNetwork(net));
+            listBox.addView(item);
         }
-        hint.setVisibility(View.VISIBLE);
-        hint.setText(found == 0 ? "Nenhuma rede encontrada." : found + (found == 1 ? " rede encontrada." : " redes encontradas."));
     }
 
-    private void showNetwork(int index) {
-        if (index < 0 || index >= networks.size()) return;
-        Net n = networks.get(index);
+    private void showNetwork(Net net) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(18), dp(12), dp(18), dp(12));
-        box.setBackgroundColor(panel);
+        box.setGravity(Gravity.CENTER);
 
         ImageView qr = new ImageView(this);
-        try {
-            String type = n.sec.equalsIgnoreCase("nopass") ? "nopass" :
-                    (n.sec.equalsIgnoreCase("WEP") ? "WEP" : "WPA");
-            String payload = "WIFI:T:" + type + ";S:" + escape(n.ssid) + ";P:" +
-                    escape(n.pass) + ";;";
-            qr.setImageBitmap(makeQr(payload, 640));
-        } catch (Exception e) {
-            new AlertDialog.Builder(this).setMessage("Não foi possível gerar o QR Code.")
-                    .setPositiveButton("OK", null).show();
-            return;
-        }
-        qr.setBackgroundColor(Color.WHITE);
-        qr.setPadding(dp(8), dp(8), dp(8), dp(8));
-        box.addView(qr, new LinearLayout.LayoutParams(dp(250), dp(250)));
+        box.addView(qr, new LinearLayout.LayoutParams(-1, dp(240)));
 
-        TextView ssid = text("Rede: " + n.ssid, 17, true, fg);
-        ssid.setPadding(0, dp(12), 0, dp(5));
-        box.addView(ssid);
-        TextView pass = text(n.sec.equalsIgnoreCase("nopass") ? "Sem senha" : "Senha: " + n.pass,
-                16, false, fg);
-        pass.setGravity(Gravity.CENTER);
-        pass.setPadding(0, dp(4), 0, dp(10));
-        pass.setOnClickListener(v -> copy(n.pass));
-        box.addView(pass);
+        TextView name = tv(net.ssid, 19);
+        name.setGravity(Gravity.CENTER);
+        box.addView(name);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(box);
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Detalhes da rede")
-                .setView(scroll)
-                .setPositiveButton("Copiar senha", (d,w) -> copy(n.pass))
-                .setNeutralButton("Editar", (d,w) -> editNetwork(index))
-                .setNegativeButton("Fechar", null).create();
-        dialog.setOnShowListener(d -> styleDialog(dialog));
-        dialog.show();
-        styleDialog(dialog);
-    }
+        TextView password = tv("Senha: " + net.pass, 15);
+        password.setGravity(Gravity.CENTER);
+        password.setOnClickListener(v -> {
+            ClipboardManager clipboard =
+                (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
 
-    private void editNetwork(int index) {
-        boolean editing = index >= 0 && index < networks.size();
-        Net old = editing ? networks.get(index) : new Net("", "WPA2", "");
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(8), dp(20), dp(4));
-
-        EditText ssid = input("Nome da rede (SSID)", old.ssid);
-        EditText pass = input("Senha (deixe vazia se não houver)", old.pass);
-        EditText sec = input("Segurança: WPA2, WPA3, WEP ou nopass", old.sec);
-        box.addView(ssid); box.addView(pass); box.addView(sec);
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(editing ? "Editar rede" : "Adicionar rede")
-                .setView(box)
-                .setPositiveButton("Salvar", null)
-                .setNegativeButton("Cancelar", null)
-                .setNeutralButton(editing ? "Excluir" : null, null)
-                .create();
-        dialog.setOnShowListener(unused -> {
-            styleDialog(dialog);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                String name = ssid.getText().toString().trim();
-                String password = pass.getText().toString();
-                String security = sec.getText().toString().trim();
-                if (name.isEmpty()) {
-                    ssid.setError("Informe o nome da rede");
-                    return;
-                }
-                if (security.isEmpty()) security = "WPA2";
-                if (!security.equalsIgnoreCase("nopass") && password.isEmpty()) {
-                    new AlertDialog.Builder(this).setMessage("Informe a senha ou use 'nopass' para rede aberta.")
-                            .setPositiveButton("OK", null).show();
-                    return;
-                }
-                Net updated = new Net(name, normalizeSec(security), password);
-                if (editing) networks.set(index, updated); else networks.add(updated);
-                save();
-                dialog.dismiss();
-                render(currentQuery);
-            });
-            if (editing) {
-                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                    new AlertDialog.Builder(this).setTitle("Excluir rede?")
-                            .setMessage("A rede \"" + old.ssid + "\" será removida.")
-                            .setNegativeButton("Cancelar", null)
-                            .setPositiveButton("Excluir", (d,w) -> {
-                                networks.remove(index);
-                                save();
-                                dialog.dismiss();
-                                render(currentQuery);
-                            }).show();
-                });
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(
+                    ClipData.newPlainText("Senha Wi-Fi", net.pass)
+                );
+                Toast.makeText(
+                    this, "Senha copiada", Toast.LENGTH_SHORT
+                ).show();
             }
         });
-        dialog.show();
-        styleDialog(dialog);
+        box.addView(password);
+
+        TextView security = tv("Segurança: " + net.sec, 13);
+        security.setGravity(Gravity.CENTER);
+        box.addView(security);
+
+        LinearLayout actions = new LinearLayout(this);
+
+        Button edit = new Button(this);
+        edit.setText("✏️ Editar");
+        edit.setOnClickListener(v -> dialog(net));
+
+        Button delete = new Button(this);
+        delete.setText("🗑️ Excluir");
+        delete.setOnClickListener(v -> new AlertDialog.Builder(this)
+            .setTitle("Excluir rede")
+            .setMessage("Deseja excluir " + net.ssid + "?")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Excluir", (d, w) -> {
+                nets.remove(net);
+                save();
+                render(search.getText().toString());
+            })
+            .show());
+
+        actions.addView(edit, new LinearLayout.LayoutParams(0, -2, 1));
+        actions.addView(delete, new LinearLayout.LayoutParams(0, -2, 1));
+        box.addView(actions);
+
+        listBox.removeAllViews();
+        listBox.addView(box);
+
+        try {
+            String wifi = "WIFI:T:" + net.sec
+                + ";S:" + esc(net.ssid)
+                + ";P:" + esc(net.pass) + ";;";
+
+            BitMatrix matrix = new MultiFormatWriter().encode(
+                wifi, BarcodeFormat.QR_CODE, 700, 700
+            );
+
+            Bitmap bitmap = Bitmap.createBitmap(
+                700, 700, Bitmap.Config.ARGB_8888
+            );
+
+            for (int y = 0; y < 700; y++) {
+                for (int x = 0; x < 700; x++) {
+                    bitmap.setPixel(
+                        x, y,
+                        matrix.get(x, y) ? Color.BLACK : Color.WHITE
+                    );
+                }
+            }
+
+            qr.setImageBitmap(bitmap);
+
+        } catch (Exception e) {
+            Toast.makeText(
+                this, "Erro ao gerar QR Code.", Toast.LENGTH_SHORT
+            ).show();
+        }
     }
 
-    private String normalizeSec(String s) {
-        String v = s.trim().toUpperCase(Locale.ROOT);
-        if (v.equals("NOPASS") || v.equals("ABERTA") || v.equals("SEM SENHA")) return "nopass";
-        if (v.equals("WEP")) return "WEP";
-        if (v.equals("WPA3")) return "WPA3";
-        return "WPA2";
+    private String esc(String value) {
+        return value.replace("\\", "\\\\")
+            .replace(";", "\\;")
+            .replace(",", "\\,")
+            .replace(":", "\\:");
     }
 
-    private EditText input(String hintText, String value) {
-        EditText e = new EditText(this);
-        e.setSingleLine(true);
-        e.setHint(hintText);
-        e.setText(value);
-        e.setTextColor(fg);
-        e.setHintTextColor(muted);
-        e.setPadding(dp(10), dp(10), dp(10), dp(10));
-        e.setBackground(roundBg(fieldBg, line));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = dp(7);
-        e.setLayoutParams(p);
-        return e;
+    private void dialog(Net edit) {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setPadding(dp(16), 0, dp(16), 0);
+        layout.setOrientation(LinearLayout.VERTICAL);
+
+        EditText ssid = new EditText(this);
+        ssid.setHint("Nome da rede");
+
+        EditText password = new EditText(this);
+        password.setHint("Senha");
+
+        Spinner security = new Spinner(this);
+        String[] options = {"WPA2", "WPA3", "WEP", "nopass"};
+        security.setAdapter(new ArrayAdapter<>(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            options
+        ));
+
+        if (edit != null) {
+            ssid.setText(edit.ssid);
+            password.setText(edit.pass);
+
+            for (int i = 0; i < options.length; i++) {
+                if (options[i].equals(edit.sec)) {
+                    security.setSelection(i);
+                    break;
+                }
+            }
+        }
+
+        layout.addView(ssid);
+        layout.addView(password);
+        layout.addView(security);
+
+        new AlertDialog.Builder(this)
+            .setTitle(edit == null ? "Adicionar rede" : "Editar rede")
+            .setView(layout)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Salvar", (d, w) -> {
+                String name = ssid.getText().toString().trim();
+
+                if (name.isEmpty()) {
+                    Toast.makeText(
+                        this, "Informe o nome da rede.", Toast.LENGTH_SHORT
+                    ).show();
+                    return;
+                }
+
+                if (edit == null) {
+                    nets.add(new Net(
+                        name,
+                        options[security.getSelectedItemPosition()],
+                        password.getText().toString()
+                    ));
+                } else {
+                    edit.ssid = name;
+                    edit.pass = password.getText().toString();
+                    edit.sec = options[security.getSelectedItemPosition()];
+                }
+
+                save();
+                render("");
+            })
+            .show();
     }
 
-    private void copy(String value) {
-        ClipboardManager cb = (ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-        cb.setPrimaryClip(ClipData.newPlainText("Senha Wi-Fi", value == null ? "" : value));
-        android.widget.Toast.makeText(this, "Copiado para a área de transferência", android.widget.Toast.LENGTH_SHORT).show();
+    private void save() {
+        JSONArray array = new JSONArray();
+
+        try {
+            for (Net net : nets) {
+                JSONObject obj = new JSONObject();
+                obj.put("ssid", net.ssid);
+                obj.put("security", new JSONArray().put(net.sec));
+                obj.put("password", net.pass);
+                array.put(obj);
+            }
+
+            prefs.edit().putString("nets", array.toString()).apply();
+
+        } catch (Exception e) {
+            Toast.makeText(
+                this, "Erro ao salvar as redes.", Toast.LENGTH_SHORT
+            ).show();
+        }
     }
 
-    private Bitmap makeQr(String value, int size) throws Exception {
-        Map<EncodeHintType,Object> hints = new EnumMap<>(EncodeHintType.class);
-        hints.put(EncodeHintType.MARGIN, 2);
-        BitMatrix matrix = new MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, size, size, hints);
-        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        for (int x=0; x<size; x++) for (int y=0; y<size; y++)
-            bitmap.setPixel(x, y, matrix.get(x,y) ? Color.BLACK : Color.WHITE);
-        return bitmap;
+    private void toggleTheme() {
+        if (root == null) return;
+
+        boolean dark = root.getTag() == null;
+        root.setTag(dark ? Boolean.TRUE : Boolean.FALSE);
+
+        root.setBackgroundColor(
+            dark ? Color.rgb(17, 24, 39) : Color.rgb(245, 247, 250)
+        );
     }
 
-    private String escape(String s) {
-        if (s == null) return "";
-        return s.replace("\\", "\\\\").replace(";", "\\;")
-                .replace(",", "\\,").replace(":", "\\:");
-    }
+    @Override
+    protected void onDestroy() {
+        if (cancellationSignal != null) {
+            cancellationSignal.cancel();
+        }
 
-    private TextView text(String value, int size, boolean bold, int color) {
-        TextView t = new TextView(this);
-        t.setText(value);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        return t;
-    }
+        if (executor instanceof java.util.concurrent.ExecutorService) {
+            ((java.util.concurrent.ExecutorService) executor).shutdown();
+        }
 
-    private Button button(String label, boolean primary) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextSize(16);
-        b.setTextColor(primary ? Color.WHITE : fg);
-        b.setBackground(roundBg(primary ? (dark ? Color.rgb(49,104,190) : Color.rgb(35,95,190)) : panel, line));
-        return b;
-    }
-
-    private Button smallButton(String label, boolean primary) {
-        Button b = button(label, primary);
-        b.setTextSize(14);
-        return b;
-    }
-
-    private android.graphics.drawable.GradientDrawable roundBg(int color, int stroke) {
-        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(dp(13));
-        d.setStroke(dp(1), stroke);
-        return d;
-    }
-
-    private void styleDialog(AlertDialog dialog) {
-        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(
-                android.R.drawable.dialog_holo_light_frame);
-        if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null)
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(accent);
-        if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null)
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(accent);
-        if (dialog.getButton(AlertDialog.BUTTON_NEUTRAL) != null)
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(accent);
-    }
-
-    private int dp(int value) {
-        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
-    }
-
-    @Override protected void onDestroy() {
-        if (cancellationSignal != null) cancellationSignal.cancel();
-        if (executor instanceof java.util.concurrent.ExecutorService)
-            ((java.util.concurrent.ExecutorService)executor).shutdown();
         super.onDestroy();
+    }
+
+    private static class Net {
+        String ssid, sec, pass;
+
+        Net(String ssid, String sec, String pass) {
+            this.ssid = ssid;
+            this.sec = sec;
+            this.pass = pass;
+        }
     }
 }
