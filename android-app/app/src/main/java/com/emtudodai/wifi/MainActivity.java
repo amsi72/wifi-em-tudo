@@ -15,6 +15,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.pdf.PdfDocument;
@@ -40,7 +41,6 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -127,6 +127,102 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    // Construtor de AlertDialog que respeita o tema vigente (Claro ou Escuro)
+    @SuppressWarnings("deprecation")
+    private AlertDialog.Builder themedDialogBuilder() {
+        int themeRes = dark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+        return new AlertDialog.Builder(this, themeRes);
+    }
+
+    // Estiliza o fundo e os botões do AlertDialog para combinar 100% com o tema ativo
+    private void styleDialog(AlertDialog dialog) {
+        if (dialog == null) return;
+        try {
+            if (dialog.getWindow() != null) {
+                GradientDrawable winBg = new GradientDrawable();
+                winBg.setShape(GradientDrawable.RECTANGLE);
+                winBg.setCornerRadius(dp(18));
+                winBg.setColor(card());
+                winBg.setStroke(dp(1), accent());
+                dialog.getWindow().setBackgroundDrawable(winBg);
+            }
+            Button pos = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (pos != null) {
+                pos.setTextColor(accent());
+                pos.setAllCaps(false);
+                pos.setTextSize(15);
+            }
+            Button neg = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (neg != null) {
+                neg.setTextColor(muted());
+                neg.setAllCaps(false);
+                neg.setTextSize(15);
+            }
+            Button neu = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            if (neu != null) {
+                neu.setTextColor(accent());
+                neu.setAllCaps(false);
+                neu.setTextSize(15);
+            }
+        } catch (Exception ignored) { }
+    }
+
+    private EditText createThemedEditText(String hint) {
+        EditText et = new EditText(this);
+        et.setSingleLine(true);
+        et.setTextSize(16);
+        et.setHint(hint);
+        et.setTextColor(fg());
+        et.setHintTextColor(muted());
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(dp(10));
+        bg.setColor(bg());
+        bg.setStroke(dp(1), accent());
+        et.setBackground(bg);
+        et.setPadding(dp(14), dp(10), dp(14), dp(10));
+        return et;
+    }
+
+    private Spinner createThemedSpinner(String[] options) {
+        Spinner spinner = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, options) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                View v = super.getView(position, convertView, parent);
+                if (v instanceof TextView) {
+                    ((TextView) v).setTextColor(fg());
+                    ((TextView) v).setTextSize(16);
+                    v.setPadding(dp(10), dp(8), dp(10), dp(8));
+                }
+                return v;
+            }
+
+            @Override
+            public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                View v = super.getDropDownView(position, convertView, parent);
+                if (v instanceof TextView) {
+                    ((TextView) v).setTextColor(fg());
+                    ((TextView) v).setTextSize(16);
+                    v.setBackgroundColor(card());
+                    v.setPadding(dp(14), dp(12), dp(14), dp(12));
+                }
+                return v;
+            }
+        };
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);
+        GradientDrawable spBg = new GradientDrawable();
+        spBg.setShape(GradientDrawable.RECTANGLE);
+        spBg.setCornerRadius(dp(10));
+        spBg.setColor(bg());
+        spBg.setStroke(dp(1), accent());
+        spinner.setBackground(spBg);
+        return spinner;
+    }
+
     private Button createPillButton(String label, float textSizeSp, boolean filledAccent) {
         Button btn = new Button(this);
         btn.setText(label);
@@ -152,6 +248,33 @@ public class MainActivity extends Activity {
         btn.setBackground(pill);
         btn.setPadding(dp(6), 0, dp(6), 0);
         return btn;
+    }
+
+    // Cria o contêiner de fundo com a marca d'água grande e sutil do chapéu (chapeu.png)
+    private FrameLayout createWatermarkedScreenContainer(View foregroundContent) {
+        FrameLayout container = new FrameLayout(this);
+        container.setBackgroundColor(bg());
+
+        int hatId = getResources().getIdentifier("chapeu", "drawable", getPackageName());
+        if (hatId != 0) {
+            ImageView watermark = new ImageView(this);
+            watermark.setImageResource(hatId);
+            watermark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            if (dark) {
+                watermark.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_ATOP);
+                watermark.setAlpha(0.06f);
+            } else {
+                watermark.setAlpha(0.05f);
+            }
+            FrameLayout.LayoutParams wmParams = new FrameLayout.LayoutParams(dp(340), dp(340));
+            wmParams.gravity = Gravity.CENTER;
+            wmParams.topMargin = dp(40);
+            container.addView(watermark, wmParams);
+        }
+
+        container.addView(foregroundContent, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        return container;
     }
 
     private void applySafeWindowInsets(final View targetView, final int baseLeft, final int baseTop, final int baseRight, final int baseBottom) {
@@ -238,7 +361,7 @@ public class MainActivity extends Activity {
     }
 
     // =========================================================================
-    // TELA DE AUTENTICAÇÃO (BIOMETRIA EM PRIMEIRO PLANO + 2 ALTERNATIVAS)
+    // TELA DE AUTENTICAÇÃO (COM MARCA D'ÁGUA SUTIL E TEMA VIGENTE)
     // =========================================================================
 
     private void showAuth() {
@@ -251,7 +374,7 @@ public class MainActivity extends Activity {
         LinearLayout authRoot = new LinearLayout(this);
         authRoot.setOrientation(LinearLayout.VERTICAL);
         authRoot.setGravity(Gravity.CENTER);
-        authRoot.setBackgroundColor(bg());
+        authRoot.setBackgroundColor(Color.TRANSPARENT);
         applySafeWindowInsets(authRoot, dp(20), dp(44), dp(20), dp(24));
 
         LinearLayout authCard = new LinearLayout(this);
@@ -319,7 +442,7 @@ public class MainActivity extends Activity {
 
         authRoot.addView(authCard, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        setContentView(authRoot);
+        setContentView(createWatermarkedScreenContainer(authRoot));
 
         if (autoPromptBiometric) {
             triggerBiometricPrompt();
@@ -402,23 +525,32 @@ public class MainActivity extends Activity {
 
     private void showAppPasswordDialog() {
         cancelActiveBiometricSignal();
-        EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setTextSize(17);
-        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        input.setHint("Senha de acesso");
-        input.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(14), dp(20), dp(6));
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Usar senha do aplicativo")
-                .setMessage("Digite a senha padrão do aplicativo.")
-                .setView(input)
+        TextView title = text("Usar senha do aplicativo", 18, true);
+        title.setPadding(0, 0, 0, dp(4));
+        box.addView(title);
+
+        TextView msg = text("Digite a senha padrão do aplicativo.", 14, false);
+        msg.setTextColor(muted());
+        msg.setPadding(0, 0, 0, dp(12));
+        box.addView(msg);
+
+        EditText input = createThemedEditText("Senha de acesso");
+        input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        box.addView(input);
+
+        AlertDialog dialog = themedDialogBuilder()
+                .setView(box)
                 .setCancelable(true)
                 .setPositiveButton("Entrar", null)
                 .setNegativeButton("Cancelar", (d, w) -> d.dismiss())
                 .create();
 
         dialog.setOnShowListener(d -> {
+            styleDialog(dialog);
             Button enterBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             enterBtn.setOnClickListener(v -> {
                 String typed = input.getText() != null ? input.getText().toString().trim() : "";
@@ -469,7 +601,7 @@ public class MainActivity extends Activity {
     }
 
     // =========================================================================
-    // INTERFACE PRINCIPAL (MENU HAMBÚRGUER + CHAVE DE TEMA + BUSCA + ADICIONAR)
+    // INTERFACE PRINCIPAL (COM MARCA D'ÁGUA, 'X' NA BUSCA E BOTÃO MENOR)
     // =========================================================================
 
     private void buildUI() {
@@ -477,9 +609,9 @@ public class MainActivity extends Activity {
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(bg());
+        root.setBackgroundColor(Color.TRANSPARENT);
         applySafeWindowInsets(root, dp(16), dp(44), dp(16), dp(14));
-        setContentView(root);
+        setContentView(createWatermarkedScreenContainer(root));
 
         FrameLayout header = new FrameLayout(this);
         LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(
@@ -546,37 +678,68 @@ public class MainActivity extends Activity {
 
         root.addView(header, headerLp);
 
-        // Caixa de pesquisa em formato de pílula
+        // Caixa de pesquisa em formato de pílula com botão '✕' integrado para limpar tudo
+        LinearLayout searchContainer = new LinearLayout(this);
+        searchContainer.setOrientation(LinearLayout.HORIZONTAL);
+        searchContainer.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable searchPill = new GradientDrawable();
+        searchPill.setShape(GradientDrawable.RECTANGLE);
+        searchPill.setCornerRadius(dp(999));
+        searchPill.setColor(card());
+        searchPill.setStroke(dp(1), accent());
+        searchContainer.setBackground(searchPill);
+        searchContainer.setPadding(dp(18), 0, dp(10), 0);
+
         search = new EditText(this);
         search.setSingleLine(true);
         search.setTextSize(17);
         search.setHint("Digite o nome da rede para pesquisar");
         search.setTextColor(fg());
         search.setHintTextColor(muted());
-        search.setCompoundDrawablePadding(dp(8));
-        search.setPadding(dp(18), dp(12), dp(18), dp(12));
-        GradientDrawable searchPill = new GradientDrawable();
-        searchPill.setShape(GradientDrawable.RECTANGLE);
-        searchPill.setCornerRadius(dp(999));
-        searchPill.setColor(card());
-        searchPill.setStroke(dp(1), accent());
-        search.setBackground(searchPill);
-        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(52));
-        searchParams.setMargins(dp(2), dp(6), dp(2), dp(10));
-        root.addView(search, searchParams);
+        search.setBackground(null);
+        search.setPadding(0, dp(10), dp(8), dp(10));
+        LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        searchContainer.addView(search, editLp);
 
-        // Botão "Adicionar rede" abaixo da caixa de pesquisa
-        Button add = createPillButton("Adicionar rede", 16f, false);
+        final TextView clearBtn = new TextView(this);
+        clearBtn.setText("✕");
+        clearBtn.setTextSize(16);
+        clearBtn.setTypeface(null, Typeface.BOLD);
+        clearBtn.setTextColor(muted());
+        clearBtn.setGravity(Gravity.CENTER);
+        GradientDrawable clearCircle = new GradientDrawable();
+        clearCircle.setShape(GradientDrawable.OVAL);
+        clearCircle.setColor(bg());
+        clearBtn.setBackground(clearCircle);
+        clearBtn.setVisibility(View.GONE);
+        clearBtn.setContentDescription("Limpar pesquisa");
+        clearBtn.setOnClickListener(v -> {
+            search.setText("");
+            search.requestFocus();
+        });
+        LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(dp(30), dp(30));
+        clearLp.rightMargin = dp(4);
+        searchContainer.addView(clearBtn, clearLp);
+
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+        searchParams.setMargins(dp(2), dp(6), dp(2), dp(8));
+        root.addView(searchContainer, searchParams);
+
+        // Botão "Adicionar Rede" menor que a caixa de pesquisa, centralizado e com fonte uniformizada
+        Button add = createPillButton("Adicionar Rede", 14.5f, false);
         GradientDrawable addPillBg = new GradientDrawable();
         addPillBg.setShape(GradientDrawable.RECTANGLE);
         addPillBg.setCornerRadius(dp(999));
         addPillBg.setColor(card());
         addPillBg.setStroke(dp(1), accent());
         add.setBackground(addPillBg);
+        add.setPadding(dp(28), 0, dp(28), 0);
         add.setOnClickListener(v -> showAddNetworkChoiceDialog());
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-        addParams.setMargins(dp(2), 0, dp(2), dp(12));
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+        addParams.gravity = Gravity.CENTER_HORIZONTAL;
+        addParams.setMargins(0, 0, 0, dp(12));
         root.addView(add, addParams);
 
         listBox = new LinearLayout(this);
@@ -589,7 +752,9 @@ public class MainActivity extends Activity {
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                render(s.toString());
+                String textStr = s != null ? s.toString() : "";
+                clearBtn.setVisibility(textStr.isEmpty() ? View.GONE : View.VISIBLE);
+                render(textStr);
             }
             @Override public void afterTextChanged(Editable e) {}
         });
@@ -597,36 +762,63 @@ public class MainActivity extends Activity {
         if (!currentQuery.isEmpty()) {
             search.setText(currentQuery);
             search.setSelection(currentQuery.length());
+            clearBtn.setVisibility(View.VISIBLE);
         } else {
             render("");
         }
     }
 
     // =========================================================================
-    // MENU HAMBÚRGUER (EXPORTAR, BACKUP COM CRIPTOGRAFIA E SOBRE)
+    // DIÁLOGOS DO MENU HAMBÚRGUER NO TEMA VIGENTE (CLARO / ESCURO)
     // =========================================================================
 
-    private void showHamburgerMenu(View anchor) {
-        PopupMenu popup = new PopupMenu(this, anchor);
-        popup.getMenu().add(0, 1, 0, "Exportar");
-        popup.getMenu().add(0, 2, 1, "Backup");
-        popup.getMenu().add(0, 3, 2, "Sobre");
+    private void showThemedOptionListDialog(String titleText, String[] items, final OnOptionSelectedListener listener) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(16), dp(18), dp(10));
 
-        popup.setOnMenuItemClickListener(item -> {
-            int id = item.getItemId();
-            if (id == 1) {
+        TextView title = text(titleText, 19, true);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(dp(8), dp(4), dp(8), dp(14));
+        box.addView(title);
+
+        final AlertDialog dialog = themedDialogBuilder()
+                .setView(box)
+                .setNegativeButton("Cancelar", null)
+                .create();
+
+        for (int i = 0; i < items.length; i++) {
+            final int index = i;
+            Button itemBtn = createPillButton(items[i], 15f, false);
+            itemBtn.setOnClickListener(v -> {
+                dialog.dismiss();
+                listener.onSelected(index);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+            lp.bottomMargin = dp(8);
+            box.addView(itemBtn, lp);
+        }
+
+        dialog.setOnShowListener(d -> styleDialog(dialog));
+        dialog.show();
+    }
+
+    private interface OnOptionSelectedListener {
+        void onSelected(int which);
+    }
+
+    private void showHamburgerMenu(View anchor) {
+        String[] menuItems = {"Exportar", "Backup", "Sobre"};
+        showThemedOptionListDialog("Menu", menuItems, which -> {
+            if (which == 0) {
                 showExportOptionsDialog();
-                return true;
-            } else if (id == 2) {
+            } else if (which == 1) {
                 showBackupMenuDialog();
-                return true;
-            } else if (id == 3) {
+            } else if (which == 2) {
                 showAboutDialog();
-                return true;
             }
-            return false;
         });
-        popup.show();
     }
 
     private void showExportOptionsDialog() {
@@ -635,23 +827,19 @@ public class MainActivity extends Activity {
                 "Exportar em Texto (.txt)",
                 "Exportar em JSON (.json)"
         };
-        new AlertDialog.Builder(this)
-                .setTitle("Exportar redes")
-                .setItems(formats, (dialog, which) -> {
-                    String dateTag = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(new Date());
-                    if (which == 0) {
-                        pendingExportFormat = "pdf";
-                        launchCreateDocument("application/pdf", "redes_wifi_" + dateTag + ".pdf", REQUEST_EXPORT_FILE);
-                    } else if (which == 1) {
-                        pendingExportFormat = "txt";
-                        launchCreateDocument("text/plain", "redes_wifi_" + dateTag + ".txt", REQUEST_EXPORT_FILE);
-                    } else if (which == 2) {
-                        pendingExportFormat = "json";
-                        launchCreateDocument("application/json", "redes_wifi_" + dateTag + ".json", REQUEST_EXPORT_FILE);
-                    }
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
+        showThemedOptionListDialog("Exportar redes", formats, which -> {
+            String dateTag = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(new Date());
+            if (which == 0) {
+                pendingExportFormat = "pdf";
+                launchCreateDocument("application/pdf", "redes_wifi_" + dateTag + ".pdf", REQUEST_EXPORT_FILE);
+            } else if (which == 1) {
+                pendingExportFormat = "txt";
+                launchCreateDocument("text/plain", "redes_wifi_" + dateTag + ".txt", REQUEST_EXPORT_FILE);
+            } else if (which == 2) {
+                pendingExportFormat = "json";
+                launchCreateDocument("application/json", "redes_wifi_" + dateTag + ".json", REQUEST_EXPORT_FILE);
+            }
+        });
     }
 
     private void launchCreateDocument(String mimeType, String fileName, int requestCode) {
@@ -672,8 +860,8 @@ public class MainActivity extends Activity {
         try {
             if ("pdf".equalsIgnoreCase(format)) {
                 PdfDocument pdf = new PdfDocument();
-                int pageWidth = 595;  // A4
-                int pageHeight = 842; // A4
+                int pageWidth = 595;
+                int pageHeight = 842;
                 Paint titlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 titlePaint.setColor(Color.rgb(30, 90, 180));
                 titlePaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
@@ -784,41 +972,34 @@ public class MainActivity extends Activity {
 
     private void showBackupMenuDialog() {
         String[] options = {"Criar backup", "Importar backup"};
-        new AlertDialog.Builder(this)
-                .setTitle("Backup")
-                .setItems(options, (dialog, which) -> {
-                    if (which == 0) {
-                        showCreateBackupDialog();
-                    } else if (which == 1) {
-                        launchImportBackupPicker();
-                    }
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
+        showThemedOptionListDialog("Backup", options, which -> {
+            if (which == 0) {
+                showCreateBackupDialog();
+            } else if (which == 1) {
+                launchImportBackupPicker();
+            }
+        });
     }
 
     private void showCreateBackupDialog() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        box.setPadding(dp(20), dp(16), dp(20), dp(6));
 
-        TextView msg = new TextView(this);
-        msg.setText("Para criptografar o backup com AES-256, informe uma senha abaixo.\n\nDeixe em branco caso prefira criar um backup sem senha.");
-        msg.setTextSize(15);
+        TextView title = text("Criar backup", 19, true);
+        title.setPadding(0, 0, 0, dp(6));
+        box.addView(title);
+
+        TextView msg = text("Para criptografar o backup com AES-256, informe uma senha abaixo.\n\nDeixe em branco caso prefira criar um backup sem senha.", 14, false);
+        msg.setTextColor(muted());
+        msg.setPadding(0, 0, 0, dp(12));
         box.addView(msg);
 
-        EditText passInput = new EditText(this);
-        passInput.setSingleLine(true);
-        passInput.setTextSize(16);
+        EditText passInput = createThemedEditText("Senha de criptografia (opcional)");
         passInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        passInput.setHint("Senha de criptografia (opcional)");
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(10);
-        box.addView(passInput, lp);
+        box.addView(passInput);
 
-        new AlertDialog.Builder(this)
-                .setTitle("Criar backup")
+        AlertDialog dialog = themedDialogBuilder()
                 .setView(box)
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Salvar arquivo", (d, w) -> {
@@ -829,7 +1010,9 @@ public class MainActivity extends Activity {
                             : "backup_wifi_protegido_" + dateTag + ".json";
                     launchCreateDocument("application/json", fileName, REQUEST_CREATE_BACKUP);
                 })
-                .show();
+                .create();
+        dialog.setOnShowListener(d -> styleDialog(dialog));
+        dialog.show();
     }
 
     private void writeBackupToUri(Uri uri, String password) {
@@ -897,18 +1080,22 @@ public class MainActivity extends Activity {
     private void promptPasswordToDecryptBackup(final JSONObject encryptedEnvelope) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+        box.setPadding(dp(20), dp(16), dp(20), dp(6));
 
-        EditText passInput = new EditText(this);
-        passInput.setSingleLine(true);
-        passInput.setTextSize(16);
+        TextView title = text("Backup criptografado", 19, true);
+        title.setPadding(0, 0, 0, dp(6));
+        box.addView(title);
+
+        TextView msg = text("Digite a senha utilizada na criação deste backup para descriptografar as redes:", 14, false);
+        msg.setTextColor(muted());
+        msg.setPadding(0, 0, 0, dp(12));
+        box.addView(msg);
+
+        EditText passInput = createThemedEditText("Senha do backup");
         passInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        passInput.setHint("Senha do backup");
         box.addView(passInput);
 
-        new AlertDialog.Builder(this)
-                .setTitle("Backup criptografado")
-                .setMessage("Digite a senha utilizada na criação deste backup para descriptografar as redes:")
+        AlertDialog dialog = themedDialogBuilder()
                 .setView(box)
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Desbloquear e importar", (d, w) -> {
@@ -920,7 +1107,9 @@ public class MainActivity extends Activity {
                         Toast.makeText(this, "Senha incorreta ou backup corrompido.", Toast.LENGTH_LONG).show();
                     }
                 })
-                .show();
+                .create();
+        dialog.setOnShowListener(d -> styleDialog(dialog));
+        dialog.show();
     }
 
     private void applyImportedJsonArray(JSONArray array) {
@@ -945,9 +1134,20 @@ public class MainActivity extends Activity {
             return;
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle("Importar " + parsedList.size() + " redes")
-                .setMessage("Como deseja importar as redes do backup?")
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(16), dp(20), dp(8));
+
+        TextView title = text("Importar " + parsedList.size() + " redes", 19, true);
+        title.setPadding(0, 0, 0, dp(6));
+        box.addView(title);
+
+        TextView msg = text("Como deseja importar as redes do backup?", 15, false);
+        msg.setTextColor(muted());
+        box.addView(msg);
+
+        AlertDialog dialog = themedDialogBuilder()
+                .setView(box)
                 .setPositiveButton("Mesclar com atuais", (d, w) -> {
                     int added = 0;
                     int updated = 0;
@@ -981,7 +1181,9 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "Base atualizada com " + parsedList.size() + " redes.", Toast.LENGTH_LONG).show();
                 })
                 .setNegativeButton("Cancelar", null)
-                .show();
+                .create();
+        dialog.setOnShowListener(d -> styleDialog(dialog));
+        dialog.show();
     }
 
     private String encryptBackupPayload(String plainJson, String password) throws Exception {
@@ -1026,7 +1228,7 @@ public class MainActivity extends Activity {
     }
 
     private void showAboutDialog() {
-        String versionName = "1.1";
+        String versionName = "2.0";
         try {
             PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
             if (pInfo.versionName != null && !pInfo.versionName.isEmpty()) {
@@ -1037,7 +1239,7 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(24), dp(20), dp(24), dp(12));
+        box.setPadding(dp(24), dp(22), dp(24), dp(12));
 
         int hatId = getResources().getIdentifier("chapeu", "drawable", getPackageName());
         if (hatId != 0) {
@@ -1045,37 +1247,36 @@ public class MainActivity extends Activity {
             icon.setImageResource(hatId);
             icon.setAdjustViewBounds(true);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(72), dp(72));
+            if (dark) {
+                icon.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_ATOP);
+            }
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(76), dp(76));
             iconLp.bottomMargin = dp(12);
             box.addView(icon, iconLp);
         }
 
-        TextView appTitle = new TextView(this);
-        appTitle.setText("Em TUDO dai graças");
-        appTitle.setTextSize(19);
-        appTitle.setTypeface(null, Typeface.BOLD);
+        TextView appTitle = text("Em TUDO dai graças", 19, true);
         appTitle.setGravity(Gravity.CENTER);
+        appTitle.setPadding(0, 0, 0, dp(4));
         box.addView(appTitle);
 
-        TextView verView = new TextView(this);
-        verView.setText("Versão " + versionName);
-        verView.setTextSize(15);
+        TextView verView = text("Versão " + versionName, 15, false);
+        verView.setTextColor(accent());
         verView.setGravity(Gravity.CENTER);
-        verView.setPadding(0, dp(6), 0, dp(14));
+        verView.setPadding(0, dp(2), 0, dp(14));
         box.addView(verView);
 
-        TextView authorView = new TextView(this);
-        authorView.setText("Criado por Amsi72 - © Todos os Direitos Reservados");
-        authorView.setTextSize(14);
-        authorView.setTypeface(null, Typeface.BOLD);
+        TextView authorView = text("Criado por Amsi72 - © Todos os Direitos Reservados", 14, true);
+        authorView.setTextColor(muted());
         authorView.setGravity(Gravity.CENTER);
         box.addView(authorView);
 
-        new AlertDialog.Builder(this)
-                .setTitle("Sobre")
+        AlertDialog dialog = themedDialogBuilder()
                 .setView(box)
                 .setPositiveButton("OK", null)
-                .show();
+                .create();
+        dialog.setOnShowListener(d -> styleDialog(dialog));
+        dialog.show();
     }
 
     // =========================================================================
@@ -1173,15 +1374,28 @@ public class MainActivity extends Activity {
         edit.setOnClickListener(v -> editDialog(net));
 
         Button delete = createPillButton("Excluir", 13.5f, false);
-        delete.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("Excluir rede")
-                .setMessage("Deseja excluir \"" + net.ssid + "\"?")
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Excluir", (d, w) -> {
-                    nets.remove(net);
-                    save();
-                    render(search.getText().toString());
-                }).show());
+        delete.setOnClickListener(v -> {
+            LinearLayout delBox = new LinearLayout(this);
+            delBox.setOrientation(LinearLayout.VERTICAL);
+            delBox.setPadding(dp(20), dp(16), dp(20), dp(8));
+            TextView delTitle = text("Excluir rede", 19, true);
+            delTitle.setPadding(0, 0, 0, dp(6));
+            delBox.addView(delTitle);
+            TextView delMsg = text("Deseja excluir \"" + net.ssid + "\"?", 15, false);
+            delMsg.setTextColor(muted());
+            delBox.addView(delMsg);
+
+            AlertDialog delDialog = themedDialogBuilder()
+                    .setView(delBox)
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Excluir", (d, w) -> {
+                        nets.remove(net);
+                        save();
+                        render(search.getText().toString());
+                    }).create();
+            delDialog.setOnShowListener(d -> styleDialog(delDialog));
+            delDialog.show();
+        });
 
         int btnHeight = dp(42);
         LinearLayout.LayoutParams lpShare = new LinearLayout.LayoutParams(0, btnHeight, 1f);
@@ -1241,19 +1455,15 @@ public class MainActivity extends Activity {
                 "Ler QR Code (Câmera)",
                 "Galeria (Imagem / Print)"
         };
-        new AlertDialog.Builder(this)
-                .setTitle("Adicionar rede")
-                .setItems(choices, (dialog, which) -> {
-                    if (which == 0) {
-                        editDialog(null);
-                    } else if (which == 1) {
-                        requestCameraAndStartScanner();
-                    } else if (which == 2) {
-                        openGalleryForQrImage();
-                    }
-                })
-                .setNegativeButton("Cancelar", null)
-                .show();
+        showThemedOptionListDialog("Adicionar Rede", choices, which -> {
+            if (which == 0) {
+                editDialog(null);
+            } else if (which == 1) {
+                requestCameraAndStartScanner();
+            } else if (which == 2) {
+                openGalleryForQrImage();
+            }
+        });
     }
 
     private void openGalleryForQrImage() {
@@ -1306,15 +1516,30 @@ public class MainActivity extends Activity {
             if (decoded != null && decoded.getText() != null) {
                 onQrCodeDecoded(decoded.getText());
             } else {
-                new AlertDialog.Builder(this)
-                        .setTitle("QR Code não identificado")
-                        .setMessage("Não foi possível encontrar um QR Code válido nessa imagem.")
-                        .setPositiveButton("OK", null)
-                        .show();
+                showSimpleThemedAlert("QR Code não identificado", "Não foi possível encontrar um QR Code válido nessa imagem.");
             }
         } catch (Exception e) {
             Toast.makeText(this, "Erro ao ler a imagem da galeria.", Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void showSimpleThemedAlert(String titleStr, String messageStr) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(16), dp(20), dp(8));
+        TextView t = text(titleStr, 18, true);
+        t.setPadding(0, 0, 0, dp(6));
+        box.addView(t);
+        TextView m = text(messageStr, 15, false);
+        m.setTextColor(muted());
+        box.addView(m);
+
+        AlertDialog dialog = themedDialogBuilder()
+                .setView(box)
+                .setPositiveButton("OK", null)
+                .create();
+        dialog.setOnShowListener(d -> styleDialog(dialog));
+        dialog.show();
     }
 
     private Result decodeBitmapQr(Bitmap bitmap) {
@@ -1371,11 +1596,15 @@ public class MainActivity extends Activity {
         LinearLayout scannerBox = new LinearLayout(this);
         scannerBox.setOrientation(LinearLayout.VERTICAL);
         scannerBox.setGravity(Gravity.CENTER_HORIZONTAL);
-        scannerBox.setPadding(dp(16), dp(12), dp(16), dp(12));
+        scannerBox.setPadding(dp(18), dp(16), dp(18), dp(10));
 
-        TextView helper = new TextView(this);
-        helper.setText("Aponte a câmera para o QR Code ou escolha uma imagem da Galeria.");
-        helper.setTextSize(15);
+        TextView title = text("Ler QR Code", 19, true);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, 0, 0, dp(4));
+        scannerBox.addView(title);
+
+        TextView helper = text("Aponte a câmera para o QR Code ou escolha uma imagem da Galeria.", 14, false);
+        helper.setTextColor(muted());
         helper.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams helperLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1383,11 +1612,10 @@ public class MainActivity extends Activity {
         scannerBox.addView(helper, helperLp);
 
         SurfaceView surfaceView = new SurfaceView(this);
-        LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(dp(260), dp(260));
+        LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(dp(250), dp(250));
         scannerBox.addView(surfaceView, svLp);
 
-        AlertDialog scannerDialog = new AlertDialog.Builder(this)
-                .setTitle("Ler QR Code")
+        AlertDialog scannerDialog = themedDialogBuilder()
                 .setView(scannerBox)
                 .setNeutralButton("Galeria", (d, w) -> openGalleryForQrImage())
                 .setNegativeButton("Cancelar", (d, w) -> d.dismiss())
@@ -1465,6 +1693,7 @@ public class MainActivity extends Activity {
                 activeScannerDialog = null;
             }
         });
+        scannerDialog.setOnShowListener(d -> styleDialog(scannerDialog));
         scannerDialog.show();
     }
 
@@ -1507,11 +1736,7 @@ public class MainActivity extends Activity {
     private void onQrCodeDecoded(String rawContent) {
         Net parsed = parseWifiQrCode(rawContent);
         if (parsed == null || parsed.ssid.isEmpty()) {
-            new AlertDialog.Builder(this)
-                    .setTitle("QR Code inválido")
-                    .setMessage("O código lido não contém dados válidos de uma rede Wi-Fi.")
-                    .setPositiveButton("OK", null)
-                    .show();
+            showSimpleThemedAlert("QR Code inválido", "O código lido não contém dados válidos de uma rede Wi-Fi.");
             return;
         }
         showScannedWifiConfirmationDialog(parsed);
@@ -1601,52 +1826,49 @@ public class MainActivity extends Activity {
 
     private void showScannedWifiConfirmationDialog(Net scannedNet) {
         LinearLayout form = new LinearLayout(this);
-        form.setPadding(dp(16), dp(8), dp(16), dp(4));
+        form.setPadding(dp(20), dp(16), dp(20), dp(6));
         form.setOrientation(LinearLayout.VERTICAL);
 
-        TextView reviewLabel = new TextView(this);
-        reviewLabel.setText("Confira os dados identificados no QR Code antes de salvar:");
-        reviewLabel.setTextSize(15);
-        reviewLabel.setPadding(dp(4), 0, dp(4), dp(8));
+        TextView title = text("Confirmar rede lida", 19, true);
+        title.setPadding(0, 0, 0, dp(4));
+        form.addView(title);
+
+        TextView reviewLabel = text("Confira os dados identificados no QR Code antes de salvar:", 14, false);
+        reviewLabel.setTextColor(muted());
+        reviewLabel.setPadding(0, 0, 0, dp(10));
         form.addView(reviewLabel);
 
-        EditText ssidInput = new EditText(this);
-        ssidInput.setSingleLine(true);
-        ssidInput.setTextSize(16);
-        ssidInput.setHint("Nome da rede (SSID)");
+        EditText ssidInput = createThemedEditText("Nome da rede (SSID)");
         ssidInput.setText(scannedNet.ssid);
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(-1, -2);
+        lp1.bottomMargin = dp(8);
+        form.addView(ssidInput, lp1);
 
-        EditText passInput = new EditText(this);
-        passInput.setSingleLine(true);
-        passInput.setTextSize(16);
-        passInput.setHint("Senha");
+        EditText passInput = createThemedEditText("Senha");
         passInput.setText(scannedNet.pass);
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(-1, -2);
+        lp2.bottomMargin = dp(8);
+        form.addView(passInput, lp2);
 
-        Spinner securitySpinner = new Spinner(this);
         String[] options = {"WPA2", "WPA3", "WEP", "nopass"};
-        securitySpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, options));
+        Spinner securitySpinner = createThemedSpinner(options);
         for (int i = 0; i < options.length; i++) {
             if (options[i].equalsIgnoreCase(scannedNet.sec)) {
                 securitySpinner.setSelection(i);
                 break;
             }
         }
+        form.addView(securitySpinner, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView hiddenInfo = new TextView(this);
-        hiddenInfo.setText("Rede oculta: " + (scannedNet.hidden ? "Sim" : "Não"));
-        hiddenInfo.setTextSize(15);
-        hiddenInfo.setPadding(dp(4), dp(8), dp(4), dp(4));
-
-        form.addView(ssidInput);
-        form.addView(passInput);
-        form.addView(securitySpinner);
+        TextView hiddenInfo = text("Rede oculta: " + (scannedNet.hidden ? "Sim" : "Não"), 14, false);
+        hiddenInfo.setTextColor(muted());
+        hiddenInfo.setPadding(dp(4), dp(10), dp(4), dp(4));
         form.addView(hiddenInfo);
 
-        new AlertDialog.Builder(this)
-                .setTitle("Confirmar rede lida")
+        AlertDialog dialog = themedDialogBuilder()
                 .setView(form)
                 .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Confirmar e salvar", (dialog, which) -> {
+                .setPositiveButton("Confirmar e salvar", (d, which) -> {
                     String finalSsid = ssidInput.getText().toString().trim();
                     if (finalSsid.isEmpty()) {
                         Toast.makeText(this, "Informe o nome da rede.", Toast.LENGTH_SHORT).show();
@@ -1658,7 +1880,9 @@ public class MainActivity extends Activity {
                     confirmed.hidden = scannedNet.hidden;
                     saveNetworkCheckingDuplicates(confirmed);
                 })
-                .show();
+                .create();
+        dialog.setOnShowListener(d -> styleDialog(dialog));
+        dialog.show();
     }
 
     private void saveNetworkCheckingDuplicates(Net newNet) {
@@ -1672,9 +1896,18 @@ public class MainActivity extends Activity {
 
         if (duplicate != null) {
             final Net target = duplicate;
-            new AlertDialog.Builder(this)
-                    .setTitle("Rede já cadastrada")
-                    .setMessage("A rede \"" + newNet.ssid + "\" já está cadastrada. Deseja atualizar os dados existentes ou cancelar?")
+            LinearLayout dupBox = new LinearLayout(this);
+            dupBox.setOrientation(LinearLayout.VERTICAL);
+            dupBox.setPadding(dp(20), dp(16), dp(20), dp(8));
+            TextView dupTitle = text("Rede já cadastrada", 19, true);
+            dupTitle.setPadding(0, 0, 0, dp(6));
+            dupBox.addView(dupTitle);
+            TextView dupMsg = text("A rede \"" + newNet.ssid + "\" já está cadastrada. Deseja atualizar os dados existentes ou cancelar?", 15, false);
+            dupMsg.setTextColor(muted());
+            dupBox.addView(dupMsg);
+
+            AlertDialog dupDialog = themedDialogBuilder()
+                    .setView(dupBox)
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Atualizar dados", (d, w) -> {
                         target.ssid = newNet.ssid;
@@ -1686,7 +1919,9 @@ public class MainActivity extends Activity {
                         render(target.ssid);
                         Toast.makeText(this, "Dados da rede atualizados.", Toast.LENGTH_SHORT).show();
                     })
-                    .show();
+                    .create();
+            dupDialog.setOnShowListener(d -> styleDialog(dupDialog));
+            dupDialog.show();
         } else {
             nets.add(newNet);
             save();
@@ -1698,32 +1933,39 @@ public class MainActivity extends Activity {
 
     private void editDialog(Net editing) {
         LinearLayout form = new LinearLayout(this);
-        form.setPadding(dp(16), 0, dp(16), 0);
+        form.setPadding(dp(20), dp(16), dp(20), dp(6));
         form.setOrientation(LinearLayout.VERTICAL);
-        EditText ssid = new EditText(this);
-        ssid.setSingleLine(true);
-        ssid.setTextSize(16);
-        ssid.setHint("Nome da rede (SSID)");
-        EditText password = new EditText(this);
-        password.setSingleLine(true);
-        password.setTextSize(16);
-        password.setHint("Senha");
-        Spinner security = new Spinner(this);
+
+        TextView title = text(editing == null ? "Adicionar Rede" : "Editar rede", 19, true);
+        title.setPadding(0, 0, 0, dp(10));
+        form.addView(title);
+
+        EditText ssid = createThemedEditText("Nome da rede (SSID)");
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(-1, -2);
+        lp1.bottomMargin = dp(8);
+
+        EditText password = createThemedEditText("Senha");
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(-1, -2);
+        lp2.bottomMargin = dp(8);
+
         String[] options = {"WPA2", "WPA3", "WEP", "nopass"};
-        security.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, options));
+        Spinner security = createThemedSpinner(options);
+
         if (editing != null) {
             ssid.setText(editing.ssid);
             password.setText(editing.pass);
-            for (int i = 0; i < options.length; i++) if (options[i].equalsIgnoreCase(editing.sec)) security.setSelection(i);
+            for (int i = 0; i < options.length; i++) {
+                if (options[i].equalsIgnoreCase(editing.sec)) security.setSelection(i);
+            }
         }
-        form.addView(ssid);
-        form.addView(password);
-        form.addView(security);
-        new AlertDialog.Builder(this)
-                .setTitle(editing == null ? "Adicionar rede" : "Editar rede")
+        form.addView(ssid, lp1);
+        form.addView(password, lp2);
+        form.addView(security, new LinearLayout.LayoutParams(-1, -2));
+
+        AlertDialog dialog = themedDialogBuilder()
                 .setView(form)
                 .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Salvar", (dialog, which) -> {
+                .setPositiveButton("Salvar", (d, which) -> {
                     String name = ssid.getText().toString().trim();
                     if (name.isEmpty()) {
                         Toast.makeText(this, "Informe o nome da rede.", Toast.LENGTH_SHORT).show();
@@ -1741,7 +1983,9 @@ public class MainActivity extends Activity {
                         search.setText(name);
                         render(name);
                     }
-                }).show();
+                }).create();
+        dialog.setOnShowListener(d -> styleDialog(dialog));
+        dialog.show();
     }
 
     private void save() {
