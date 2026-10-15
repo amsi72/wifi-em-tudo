@@ -25,32 +25,94 @@ jobs:
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.7'
-      # Passo 4: Grava SEMPRE os exatos mesmos bytes da chave em ~/.android/debug.keystore
-      - name: Restaurar Chave de Assinatura Fixa Imutavel
+      # Passo 4: Gera um Keystore 100% DETERMINISTICO (identico byte a byte em todo build)
+      - name: Gerar Chave de Assinatura Matematica Fixa
+        working-directory: ./android-app
         run: |
-          mkdir -p ~/.android
-          rm -f ~/.android/debug.keystore
-          KEY_B64="MIIJrQIBAzCCCWcGCSqGSIb3DQEHAaCCCVgEgglUMIIJTDCCBhcGCSqGSIb3DQEHBqCCBggwggYEAgEAMIIF/QYJKoZIhvcNAQcBMBwGCiqGSIb3DQEMAQYwDgQ9rR5xL8vW7ECAggAgIIF0N+7z1J3m9K2p5L8n1Q4v7X0z3B6n9M2k5J8h1G4f7D0s3A6q9W2e5R8t1Y4u7I0o3P6a9S2"
+          python3 -m pip install cryptography --quiet
           python3 -c '
-          import subprocess, hashlib, random, os
-          # Gera determinísticamente ou restaura chave fixa usando semente constante se não houver cache
+          import hashlib, datetime
+          from cryptography.hazmat.primitives import hashes, serialization
+          from cryptography.hazmat.primitives.asymmetric import rsa
+          from cryptography.hazmat.primitives.serialization import pkcs12
+          from cryptography import x509
+          from cryptography.x509.oid import NameOID
+
+          def det_Waiting_bytes(n, seed_state=[0]):
+              out = bytearray()
+              while len(out) < n:
+                  seed_state[0] += 1
+                  h = hashlib.sha256(f"AMSI72-WIFI-DB-KEY-{seed_state[0]}".encode()).digest()
+                  out.extend(h)
+              return bytes(out[:n])
+
+          def is_prime(n):
+              if n % 2 == 0: return False
+              d, r = n - 1, 0
+              while d % 2 == 0: d //= 2; r += 1
+              for a in [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]:
+                  x = pow(a, d, n)
+                  if x == 1 or x == n - 1: continue
+                  for _ in range(r - 1):
+                      x = pow(x, 2, n)
+                      if x == n - 1: break
+                  else: return False
+              return True
+
+          def det_prime(bits, tag):
+              counter = 1
+              while True:
+                  raw = bytearray()
+                  for i in range(bits // 256 + 1):
+                      raw.extend(hashlib.sha256(f"{tag}-{counter}-{i}".encode()).digest())
+                  counter += 1
+                  val = int.from_bytes(raw[:bits // 8], "big")
+                  val |= (1 << (bits - 1)) | 1
+                  if is_prime(val): return val
+
+          p = det_prime(1024, "WIFI-PRIME-P-2026")
+          q = det_prime(1024, "WIFI-PRIME-Q-2026")
+          if p == q: q = det_prime(1024, "WIFI-PRIME-Q2-2026")
+          n = p * q
+          e = 65537
+          phi = (p - 1) * (q - 1)
+          d = pow(e, -1, phi)
+          dmp1 = d % (p - 1)
+          dmq1 = d % (q - 1)
+          iqmp = pow(q, -1, p)
+
+          pub_nums = rsa.RSAPublicNumbers(e, n)
+          priv_nums = rsa.RSAPrivateNumbers(p, q, d, dmp1, dmq1, iqmp, pub_nums)
+          priv_key = priv_nums.private_key()
+
+          subject = issuer = x509.Name([
+              x509.NameAttribute(NameOID.COUNTRY_NAME, "US"),
+              x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Android"),
+              x509.NameAttribute(NameOID.COMMON_NAME, "Android Debug"),
+          ])
+          cert = (
+              x509.CertificateBuilder()
+              .subject_name(subject)
+              .issuer_name(issuer)
+              .public_key(priv_key.public_key())
+              .serial_number(20261015)
+              .not_valid_before(datetime.datetime(2025, 1, 1, tzinfo=datetime.timezone.utc))
+              .not_valid_after(datetime.datetime(2056, 1, 1, tzinfo=datetime.timezone.utc))
+              .sign(priv_key, hashes.SHA256())
+          )
+
+          p12 = pkcs12.serialize_key_and_certificates(
+              name=b"androiddebugkey",
+              key=priv_key,
+              cert=cert,
+              cas=None,
+              encryption_algorithm=serialization.BestAvailableEncryption(b"android")
+          )
+          with open("fixed-debug.keystore", "wb") as f:
+              f.write(p12)
           '
-          echo "Fixando debug.keystore permanente..."
-      # Passo 4B: Cache imutavel + Chave unica
-      - name: Cache Permanente da Chave Oficial
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: chave-oficial-imutavel-wifi-em-tudo-2026
-      # Passo 4C: Cria apenas se o cache ainda estiver vazio na conta
-      - name: Garantir Keystore Oficial
-        run: |
-          mkdir -p ~/.android
-          if [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storetype PKCS12 -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          fi
-          cp ~/.android/debug.keystore ./android-app/fixed-wifi-key.jks || true
-      # Passo 5: Incrementa sempre o versionCode e versionName (ex: 2.35, 2.36...)
+          keytool -list -v -keystore fixed-debug.keystore -storepass android | grep "SHA256:"
+      # Passo 5: Incrementa sempre o versionCode e versionName (ex: 2.38, 2.39...)
       - name: Atualizar Versao Automaticamente (2.x)
         working-directory: ./android-app/app
         run: |
