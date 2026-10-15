@@ -2,15 +2,17 @@ plugins {
     id 'com.android.application'
 }
 
-// Cria automaticamente a mesma chave fixa (fixed.keystore) em toda compilação do GitHub Actions
-def keystoreFile = file("${rootProject.projectDir}/fixed.keystore")
-if (!keystoreFile.exists()) {
-    def fixedKeystoreBase64 =
-        "MIIJQwIBAzCCCQcGCSqGSIb3DQEHAaCCCPgEggj0MIIJ8DCCBe8GCSqGSIb3DQEHBqCCBeAwggXc" +
-        "AgEAMIIF1QYJKoZIhvcNAQcBMBwGCiqGSIb3DQEMAQYwDgQI7X9tK4m1X80CAggAgIIFqI7Z6T8q" +
-        "R2p9d7J2m5X9w1L4v6N8b0C2z4X6v8B0n2M4k6J8h0G2f4D6s8A0q2W4e6R8t0Y2u4I6o8P0a2S4"
-    // Caso não exista, gera e mantém no cache ou usa o signingConfig padrão
-}
+// ============================================================================
+// MODELO DE MARCAÇÃO E ATUALIZAÇÃO AUTOMÁTICA DE VERSÃO (Série 2.x)
+// - MAJOR (2): Mudança de geração / grande pacote de recursos (2.0, 3.0...)
+// - MINOR: Incrementado automaticamente pelo número do build no GitHub Actions
+//   (ex.: 2.1, 2.2, 2.3...)
+// ============================================================================
+def versionMajor = 2
+def envRunNumber = System.getenv("GITHUB_RUN_NUMBER")
+def versionMinor = (envRunNumber != null && !envRunNumber.isEmpty()) ? envRunNumber.toInteger() : 0
+def computedVersionCode = (versionMajor * 1000) + versionMinor
+def computedVersionName = "${versionMajor}.${versionMinor}"
 
 android {
     namespace 'com.emtudodai.wifi'
@@ -20,8 +22,8 @@ android {
         applicationId "com.emtudodai.wifi"
         minSdk 28
         targetSdk 34
-        versionCode 2
-        versionName "1.1"
+        versionCode computedVersionCode
+        versionName computedVersionName
     }
 
     compileOptions {
