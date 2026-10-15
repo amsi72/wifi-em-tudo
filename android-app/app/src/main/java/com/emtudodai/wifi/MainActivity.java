@@ -373,6 +373,7 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Preserva 100% do banco salvo nas atualizações e mescla eventuais redes do redes.json sem sobrescrever senhas editadas
     private void load() {
         nets.clear();
         try {
@@ -995,6 +996,8 @@ public class MainActivity extends Activity {
         container.setOrientation(LinearLayout.VERTICAL);
         container.setPadding(dp(12), dp(16), dp(12), dp(8));
 
+        final boolean[] showPasswords = {false}; // Inicia sempre com as senhas ocultas
+
         final TextView title = text("Todas as redes (" + nets.size() + ")", 19, true);
         title.setGravity(Gravity.CENTER);
         title.setPadding(dp(4), 0, dp(4), dp(10));
@@ -1003,7 +1006,7 @@ public class MainActivity extends Activity {
         LinearLayout headerRow = new LinearLayout(this);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(dp(10), dp(8), dp(10), dp(8));
+        headerRow.setPadding(dp(10), dp(6), dp(8), dp(6));
         GradientDrawable headerBg = new GradientDrawable();
         headerBg.setShape(GradientDrawable.RECTANGLE);
         headerBg.setCornerRadius(dp(8));
@@ -1023,15 +1026,21 @@ public class MainActivity extends Activity {
         colPass.setTextColor(accent());
         colPass.setPadding(0, 0, dp(4), 0);
 
-        TextView colAct = text("Ações", 12, true);
-        colAct.setTextColor(accent());
-        colAct.setGravity(Gravity.CENTER);
-        colAct.setPadding(0, 0, 0, 0);
+        // Cabeçalho de Ações com o botão do Olho (👁) para exibir/ocultar todas as senhas
+        LinearLayout colActBox = new LinearLayout(this);
+        colActBox.setOrientation(LinearLayout.HORIZONTAL);
+        colActBox.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+
+        final TextView eyeBtn = createTableActionIcon("👁", accent());
+        eyeBtn.setTextSize(13);
+        eyeBtn.setContentDescription("Exibir ou ocultar todas as senhas");
+        LinearLayout.LayoutParams eyeLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+        colActBox.addView(eyeBtn, eyeLp);
 
         headerRow.addView(colSsid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.25f));
         headerRow.addView(colSec, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.55f));
         headerRow.addView(colPass, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.05f));
-        headerRow.addView(colAct, new LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT));
+        headerRow.addView(colActBox, new LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1052,6 +1061,18 @@ public class MainActivity extends Activity {
             final int savedScrollY = scroll.getScrollY();
             rowsBox.removeAllViews();
             title.setText("Todas as redes (" + nets.size() + ")");
+
+            GradientDrawable eyeCircle = new GradientDrawable();
+            eyeCircle.setShape(GradientDrawable.OVAL);
+            if (showPasswords[0]) {
+                eyeCircle.setColor(accent());
+                eyeBtn.setTextColor(dark ? Color.rgb(18, 24, 35) : Color.WHITE);
+            } else {
+                eyeCircle.setColor(card());
+                eyeCircle.setStroke(dp(1), accent());
+                eyeBtn.setTextColor(accent());
+            }
+            eyeBtn.setBackground(eyeCircle);
 
             ArrayList<Net> sorted = new ArrayList<>(nets);
             Collections.sort(sorted, (a, b) -> a.ssid.compareToIgnoreCase(b.ssid));
@@ -1083,12 +1104,19 @@ public class MainActivity extends Activity {
                 c2.setPadding(0, 0, dp(4), 0);
 
                 TextView c3 = new TextView(this);
-                c3.setText(n.pass.isEmpty() ? "(sem senha)" : n.pass);
+                String passDisplay;
+                if (n.pass.isEmpty()) {
+                    passDisplay = "(sem senha)";
+                } else if (showPasswords[0]) {
+                    passDisplay = n.pass;
+                } else {
+                    passDisplay = "••••••••";
+                }
+                c3.setText(passDisplay);
                 c3.setTextSize(12.5f);
-                c3.setTextColor(fg());
+                c3.setTextColor(showPasswords[0] ? fg() : muted());
                 c3.setPadding(0, 0, dp(4), 0);
 
-                // Ícones de ação na linha: Lápis (Editar) e X (Excluir) mantendo a lista ativa
                 LinearLayout actionsCell = new LinearLayout(this);
                 actionsCell.setOrientation(LinearLayout.HORIZONTAL);
                 actionsCell.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -1125,6 +1153,11 @@ public class MainActivity extends Activity {
 
             scroll.post(() -> scroll.scrollTo(0, savedScrollY));
         };
+
+        eyeBtn.setOnClickListener(v -> {
+            showPasswords[0] = !showPasswords[0];
+            rebuildTableRef[0].run();
+        });
 
         rebuildTableRef[0].run();
 
@@ -2354,60 +2387,4 @@ public class MainActivity extends Activity {
         }
         form.addView(ssid, lp1);
         form.addView(password, lp2);
-        form.addView(security, new LinearLayout.LayoutParams(-1, -2));
-
-        AlertDialog dialog = themedDialogBuilder()
-                .setView(form)
-                .setNegativeButton("Cancelar", null)
-                .setPositiveButton("Salvar", (d, which) -> {
-                    String name = ssid.getText().toString().trim();
-                    if (name.isEmpty()) {
-                        Toast.makeText(this, "Informe o nome da rede.", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    String pass = password.getText().toString();
-                    String sec = options[security.getSelectedItemPosition()];
-                    if (editing == null) {
-                        saveNetworkCheckingDuplicates(new Net(name, sec, pass));
-                    } else {
-                        editing.ssid = name;
-                        editing.sec = sec;
-                        editing.pass = pass;
-                        save();
-                        search.setText(name);
-                        render(name);
-                    }
-                }).create();
-        trackAndShowDialog(dialog);
-    }
-
-    private void save() {
-        try {
-            JSONArray array = buildNetworksJsonArray();
-            prefs.edit()
-                    .putString("nets", array.toString())
-                    .putBoolean("db_initialized", true)
-                    .apply();
-        } catch (Exception e) {
-            Toast.makeText(this, "Erro ao salvar as redes.", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        cancelActiveBiometricSignal();
-        dismissAllOpenDialogs();
-    }
-
-    private static class Net {
-        String ssid, sec, pass;
-        boolean hidden = false;
-
-        Net(String ssid, String sec, String pass) {
-            this.ssid = ssid;
-            this.sec = sec;
-            this.pass = pass;
-        }
-    }
-}
+        form.addView(security, new LinearLayout.LayoutParams
