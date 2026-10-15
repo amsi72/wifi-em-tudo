@@ -8,13 +8,19 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.pdf.PdfDocument;
 import android.hardware.Camera;
 import android.hardware.biometrics.BiometricPrompt;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
@@ -22,18 +28,19 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -42,9 +49,11 @@ import android.widget.Toast;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.BinaryBitmap;
 import com.google.zxing.DecodeHintType;
+import com.google.zxing.InvertedLuminanceSource;
 import com.google.zxing.MultiFormatReader;
 import com.google.zxing.MultiFormatWriter;
 import com.google.zxing.PlanarYUVLuminanceSource;
+import com.google.zxing.RGBLuminanceSource;
 import com.google.zxing.Result;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.common.HybridBinarizer;
@@ -53,14 +62,26 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+
+import javax.crypto.Cipher;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.PBEKeySpec;
+import javax.crypto.spec.SecretKeySpec;
 
 public class MainActivity extends Activity {
     private LinearLayout root, listBox;
@@ -73,9 +94,17 @@ public class MainActivity extends Activity {
     private boolean isUnlocked = false;
     private boolean suppressRelock = false;
 
+    private String pendingBackupPassword = "";
+    private String pendingExportFormat = "json";
+
     private static final int REQUEST_DEVICE_CREDENTIAL = 7401;
     private static final int REQUEST_CAMERA_PERMISSION = 7402;
     private static final int REQUEST_SHARE_WIFI = 7403;
+    private static final int REQUEST_PICK_GALLERY_QR = 7404;
+    private static final int REQUEST_EXPORT_FILE = 7405;
+    private static final int REQUEST_CREATE_BACKUP = 7406;
+    private static final int REQUEST_IMPORT_BACKUP = 7407;
+
     private static final String APP_PASSWORD = "98074";
 
     private int bg() { return dark ? Color.rgb(18, 24, 35) : Color.rgb(247, 248, 250); }
@@ -260,7 +289,6 @@ public class MainActivity extends Activity {
         descLp.bottomMargin = dp(18);
         authCard.addView(desc, descLp);
 
-        // Opção Principal: Biometria
         Button btnBiometric = createPillButton("Autenticar com biometria", 16f, true);
         btnBiometric.setOnClickListener(v -> triggerBiometricPrompt());
         LinearLayout.LayoutParams bioLp = new LinearLayout.LayoutParams(
@@ -276,7 +304,6 @@ public class MainActivity extends Activity {
         altHeaderLp.bottomMargin = dp(8);
         authCard.addView(altHeader, altHeaderLp);
 
-        // Alternativa 1: PIN, senha ou padrão do aparelho
         Button btnDeviceCred = createPillButton("Usar PIN, senha ou padrão do aparelho", 14.5f, false);
         btnDeviceCred.setOnClickListener(v -> triggerDeviceCredentialAuth());
         LinearLayout.LayoutParams altLp1 = new LinearLayout.LayoutParams(
@@ -284,7 +311,6 @@ public class MainActivity extends Activity {
         altLp1.bottomMargin = dp(10);
         authCard.addView(btnDeviceCred, altLp1);
 
-        // Alternativa 2: Senha do aplicativo (98074)
         Button btnAppPass = createPillButton("Usar senha do aplicativo", 14.5f, false);
         btnAppPass.setOnClickListener(v -> showAppPasswordDialog());
         LinearLayout.LayoutParams altLp2 = new LinearLayout.LayoutParams(
@@ -337,9 +363,7 @@ public class MainActivity extends Activity {
                 }
 
                 @Override
-                public void onAuthenticationError(int code, CharSequence message) {
-                    // Nunca libera o acesso em erro ou cancelamento
-                }
+                public void onAuthenticationError(int code, CharSequence message) { }
             };
             BiometricPrompt prompt = new BiometricPrompt.Builder(this)
                     .setTitle("Em TUDO dai graças")
@@ -413,20 +437,39 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        suppressRelock = false;
+
         if (requestCode == REQUEST_DEVICE_CREDENTIAL) {
-            suppressRelock = false;
             if (resultCode == RESULT_OK) {
                 unlockApp();
             } else {
                 Toast.makeText(this, "Desbloqueio do aparelho cancelado ou não confirmado.", Toast.LENGTH_SHORT).show();
             }
-        } else if (requestCode == REQUEST_SHARE_WIFI) {
-            suppressRelock = false;
+        } else if (requestCode == REQUEST_PICK_GALLERY_QR) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                if (activeScannerDialog != null && activeScannerDialog.isShowing()) {
+                    activeScannerDialog.dismiss();
+                    activeScannerDialog = null;
+                }
+                decodeQrFromGalleryUri(data.getData());
+            }
+        } else if (requestCode == REQUEST_EXPORT_FILE) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                writeExportToUri(data.getData(), pendingExportFormat);
+            }
+        } else if (requestCode == REQUEST_CREATE_BACKUP) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                writeBackupToUri(data.getData(), pendingBackupPassword);
+            }
+        } else if (requestCode == REQUEST_IMPORT_BACKUP) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                readBackupFromUri(data.getData());
+            }
         }
     }
 
     // =========================================================================
-    // INTERFACE PRINCIPAL REFINADA (ESPACAMENTO SUPERIOR SEGURO E BOTOES SUAVES)
+    // INTERFACE PRINCIPAL (MENU HAMBÚRGUER + CHAVE DE TEMA + BUSCA + ADICIONAR)
     // =========================================================================
 
     private void buildUI() {
@@ -435,11 +478,9 @@ public class MainActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(bg());
-        // Aplica recuo superior generoso (mínimo 44dp ou barra de status + 16dp) para afastar da barra do relógio/bateria
         applySafeWindowInsets(root, dp(16), dp(44), dp(16), dp(14));
         setContentView(root);
 
-        // Cabeçalho com FrameLayout: logo mais abaixo e chave de tema posicionada sem tocar na barra superior
         FrameLayout header = new FrameLayout(this);
         LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -456,10 +497,32 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(100));
             logoParams.gravity = Gravity.CENTER;
             logoParams.topMargin = dp(8);
+            logoParams.leftMargin = dp(44);
+            logoParams.rightMargin = dp(44);
             header.addView(logo, logoParams);
         }
 
-        // Chave de alternância claro/escuro posicionada com recuo suave
+        // Menu Hambúrguer (☰) no canto superior esquerdo
+        TextView menuBtn = new TextView(this);
+        menuBtn.setText("☰");
+        menuBtn.setTextSize(20);
+        menuBtn.setTypeface(null, Typeface.BOLD);
+        menuBtn.setTextColor(fg());
+        menuBtn.setGravity(Gravity.CENTER);
+        GradientDrawable menuBg = new GradientDrawable();
+        menuBg.setShape(GradientDrawable.OVAL);
+        menuBg.setColor(card());
+        menuBg.setStroke(dp(1), accent());
+        menuBtn.setBackground(menuBg);
+        menuBtn.setContentDescription("Menu de opções");
+        menuBtn.setOnClickListener(this::showHamburgerMenu);
+        FrameLayout.LayoutParams menuParams = new FrameLayout.LayoutParams(dp(40), dp(40));
+        menuParams.gravity = Gravity.TOP | Gravity.START;
+        menuParams.topMargin = dp(4);
+        menuParams.leftMargin = dp(2);
+        header.addView(menuBtn, menuParams);
+
+        // Chave de alternância claro/escuro no canto superior direito
         TextView themeToggle = new TextView(this);
         themeToggle.setText(dark ? "☀️" : "🌙");
         themeToggle.setTextSize(17);
@@ -502,7 +565,7 @@ public class MainActivity extends Activity {
         searchParams.setMargins(dp(2), dp(6), dp(2), dp(10));
         root.addView(search, searchParams);
 
-        // Botão "Adicionar rede" com contorno arredondado suave logo abaixo da pesquisa
+        // Botão "Adicionar rede" abaixo da caixa de pesquisa
         Button add = createPillButton("Adicionar rede", 16f, false);
         GradientDrawable addPillBg = new GradientDrawable();
         addPillBg.setShape(GradientDrawable.RECTANGLE);
@@ -538,6 +601,486 @@ public class MainActivity extends Activity {
             render("");
         }
     }
+
+    // =========================================================================
+    // MENU HAMBÚRGUER (EXPORTAR, BACKUP COM CRIPTOGRAFIA E SOBRE)
+    // =========================================================================
+
+    private void showHamburgerMenu(View anchor) {
+        PopupMenu popup = new PopupMenu(this, anchor);
+        popup.getMenu().add(0, 1, 0, "Exportar");
+        popup.getMenu().add(0, 2, 1, "Backup");
+        popup.getMenu().add(0, 3, 2, "Sobre");
+
+        popup.setOnMenuItemClickListener(item -> {
+            int id = item.getItemId();
+            if (id == 1) {
+                showExportOptionsDialog();
+                return true;
+            } else if (id == 2) {
+                showBackupMenuDialog();
+                return true;
+            } else if (id == 3) {
+                showAboutDialog();
+                return true;
+            }
+            return false;
+        });
+        popup.show();
+    }
+
+    private void showExportOptionsDialog() {
+        String[] formats = {
+                "Exportar em PDF (.pdf)",
+                "Exportar em Texto (.txt)",
+                "Exportar em JSON (.json)"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("Exportar redes")
+                .setItems(formats, (dialog, which) -> {
+                    String dateTag = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(new Date());
+                    if (which == 0) {
+                        pendingExportFormat = "pdf";
+                        launchCreateDocument("application/pdf", "redes_wifi_" + dateTag + ".pdf", REQUEST_EXPORT_FILE);
+                    } else if (which == 1) {
+                        pendingExportFormat = "txt";
+                        launchCreateDocument("text/plain", "redes_wifi_" + dateTag + ".txt", REQUEST_EXPORT_FILE);
+                    } else if (which == 2) {
+                        pendingExportFormat = "json";
+                        launchCreateDocument("application/json", "redes_wifi_" + dateTag + ".json", REQUEST_EXPORT_FILE);
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void launchCreateDocument(String mimeType, String fileName, int requestCode) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType(mimeType);
+            intent.putExtra(Intent.EXTRA_TITLE, fileName);
+            suppressRelock = true;
+            startActivityForResult(intent, requestCode);
+        } catch (Exception e) {
+            suppressRelock = false;
+            Toast.makeText(this, "Não foi possível abrir o seletor de arquivos.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void writeExportToUri(Uri uri, String format) {
+        try {
+            if ("pdf".equalsIgnoreCase(format)) {
+                PdfDocument pdf = new PdfDocument();
+                int pageWidth = 595;  // A4
+                int pageHeight = 842; // A4
+                Paint titlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                titlePaint.setColor(Color.rgb(30, 90, 180));
+                titlePaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+                titlePaint.setTextSize(18f);
+
+                Paint subPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                subPaint.setColor(Color.rgb(90, 100, 115));
+                subPaint.setTextSize(11f);
+
+                Paint ssidPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                ssidPaint.setColor(Color.rgb(25, 32, 43));
+                ssidPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+                ssidPaint.setTextSize(13f);
+
+                Paint bodyPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                bodyPaint.setColor(Color.rgb(45, 55, 72));
+                bodyPaint.setTextSize(12f);
+
+                Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                linePaint.setColor(Color.rgb(220, 225, 232));
+                linePaint.setStrokeWidth(1f);
+
+                int pageNumber = 1;
+                PdfDocument.PageInfo pageInfo = new PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create();
+                PdfDocument.Page page = pdf.startPage(pageInfo);
+                Canvas canvas = page.getCanvas();
+
+                int y = 50;
+                canvas.drawText("Em TUDO dai graças - Redes Wi-Fi", 40, y, titlePaint);
+                y += 20;
+                String dateStr = new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.ROOT).format(new Date());
+                canvas.drawText("Total de redes: " + nets.size() + "   •   Gerado em: " + dateStr, 40, y, subPaint);
+                y += 16;
+                canvas.drawLine(40, y, pageWidth - 40, y, linePaint);
+                y += 24;
+
+                for (int i = 0; i < nets.size(); i++) {
+                    if (y > pageHeight - 75) {
+                        pdf.finishPage(page);
+                        pageNumber++;
+                        pageInfo = new PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageNumber).create();
+                        page = pdf.startPage(pageInfo);
+                        canvas = page.getCanvas();
+                        y = 50;
+                    }
+                    Net n = nets.get(i);
+                    String passLabel = n.pass.isEmpty() ? "(sem senha)" : n.pass;
+                    canvas.drawText((i + 1) + ". " + n.ssid + " (" + n.sec + ")", 40, y, ssidPaint);
+                    y += 18;
+                    canvas.drawText("Senha: " + passLabel + (n.hidden ? "   [Rede Oculta]" : ""), 54, y, bodyPaint);
+                    y += 12;
+                    canvas.drawLine(40, y, pageWidth - 40, y, linePaint);
+                    y += 20;
+                }
+
+                pdf.finishPage(page);
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    pdf.writeTo(out);
+                }
+                pdf.close();
+                Toast.makeText(this, "PDF exportado com sucesso!", Toast.LENGTH_LONG).show();
+
+            } else if ("txt".equalsIgnoreCase(format)) {
+                StringBuilder sb = new StringBuilder();
+                sb.append("========================================\n");
+                sb.append("   EM TUDO DAI GRAÇAS - REDES WI-FI\n");
+                sb.append("========================================\n");
+                sb.append("Total de redes: ").append(nets.size()).append("\n\n");
+                for (int i = 0; i < nets.size(); i++) {
+                    Net n = nets.get(i);
+                    sb.append(i + 1).append(". Rede (SSID): ").append(n.ssid).append("\n");
+                    sb.append("   Segurança:   ").append(n.sec).append("\n");
+                    sb.append("   Senha:       ").append(n.pass.isEmpty() ? "(sem senha)" : n.pass).append("\n");
+                    if (n.hidden) sb.append("   Oculta:      Sim\n");
+                    sb.append("----------------------------------------\n");
+                }
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+                }
+                Toast.makeText(this, "Arquivo TXT exportado com sucesso!", Toast.LENGTH_LONG).show();
+
+            } else {
+                String jsonStr = buildNetworksJsonArray().toString(2);
+                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                    out.write(jsonStr.getBytes(StandardCharsets.UTF_8));
+                }
+                Toast.makeText(this, "Arquivo JSON exportado com sucesso!", Toast.LENGTH_LONG).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Erro ao exportar arquivo.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private JSONArray buildNetworksJsonArray() throws Exception {
+        JSONArray array = new JSONArray();
+        for (Net net : nets) {
+            JSONObject obj = new JSONObject();
+            obj.put("ssid", net.ssid);
+            obj.put("security", net.sec);
+            obj.put("password", net.pass);
+            if (net.hidden) {
+                obj.put("hidden", true);
+            }
+            array.put(obj);
+        }
+        return array;
+    }
+
+    private void showBackupMenuDialog() {
+        String[] options = {"Criar backup", "Importar backup"};
+        new AlertDialog.Builder(this)
+                .setTitle("Backup")
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) {
+                        showCreateBackupDialog();
+                    } else if (which == 1) {
+                        launchImportBackupPicker();
+                    }
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private void showCreateBackupDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+
+        TextView msg = new TextView(this);
+        msg.setText("Para criptografar o backup com AES-256, informe uma senha abaixo.\n\nDeixe em branco caso prefira criar um backup sem senha.");
+        msg.setTextSize(15);
+        box.addView(msg);
+
+        EditText passInput = new EditText(this);
+        passInput.setSingleLine(true);
+        passInput.setTextSize(16);
+        passInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        passInput.setHint("Senha de criptografia (opcional)");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        box.addView(passInput, lp);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Criar backup")
+                .setView(box)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Salvar arquivo", (d, w) -> {
+                    pendingBackupPassword = passInput.getText() != null ? passInput.getText().toString().trim() : "";
+                    String dateTag = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(new Date());
+                    String fileName = pendingBackupPassword.isEmpty()
+                            ? "backup_wifi_" + dateTag + ".json"
+                            : "backup_wifi_protegido_" + dateTag + ".json";
+                    launchCreateDocument("application/json", fileName, REQUEST_CREATE_BACKUP);
+                })
+                .show();
+    }
+
+    private void writeBackupToUri(Uri uri, String password) {
+        try {
+            String plainJson = buildNetworksJsonArray().toString(2);
+            String finalOutput;
+            if (password != null && !password.isEmpty()) {
+                finalOutput = encryptBackupPayload(plainJson, password);
+            } else {
+                finalOutput = plainJson;
+            }
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                out.write(finalOutput.getBytes(StandardCharsets.UTF_8));
+            }
+            Toast.makeText(this, password != null && !password.isEmpty()
+                    ? "Backup criptografado criado com sucesso!"
+                    : "Backup criado com sucesso!", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Erro ao criar o arquivo de backup.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void launchImportBackupPicker() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            suppressRelock = true;
+            startActivityForResult(intent, REQUEST_IMPORT_BACKUP);
+        } catch (Exception e) {
+            suppressRelock = false;
+            Toast.makeText(this, "Não foi possível abrir o seletor de arquivos.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void readBackupFromUri(Uri uri) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sb.append(line).append("\n");
+                }
+            }
+            String content = sb.toString().trim();
+            if (content.isEmpty()) {
+                Toast.makeText(this, "O arquivo selecionado está vazio.", Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            if (content.startsWith("{")) {
+                JSONObject obj = new JSONObject(content);
+                if (obj.optBoolean("encrypted", false)) {
+                    promptPasswordToDecryptBackup(obj);
+                    return;
+                }
+            }
+            applyImportedJsonArray(new JSONArray(content));
+        } catch (Exception e) {
+            Toast.makeText(this, "Arquivo de backup inválido ou incompatível.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void promptPasswordToDecryptBackup(final JSONObject encryptedEnvelope) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(12), dp(20), dp(4));
+
+        EditText passInput = new EditText(this);
+        passInput.setSingleLine(true);
+        passInput.setTextSize(16);
+        passInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        passInput.setHint("Senha do backup");
+        box.addView(passInput);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Backup criptografado")
+                .setMessage("Digite a senha utilizada na criação deste backup para descriptografar as redes:")
+                .setView(box)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Desbloquear e importar", (d, w) -> {
+                    String pass = passInput.getText() != null ? passInput.getText().toString().trim() : "";
+                    try {
+                        String decryptedJson = decryptBackupPayload(encryptedEnvelope, pass);
+                        applyImportedJsonArray(new JSONArray(decryptedJson));
+                    } catch (Exception ex) {
+                        Toast.makeText(this, "Senha incorreta ou backup corrompido.", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
+    }
+
+    private void applyImportedJsonArray(JSONArray array) {
+        final ArrayList<Net> parsedList = new ArrayList<>();
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject obj = array.optJSONObject(i);
+            if (obj == null) continue;
+            JSONArray security = obj.optJSONArray("security");
+            String sec = (security != null && security.length() > 0)
+                    ? security.optString(0, "WPA2")
+                    : obj.optString("security", "WPA2");
+            String ssid = obj.optString("ssid", "").trim();
+            if (!ssid.isEmpty()) {
+                Net net = new Net(ssid, normalizeSecurityType(sec), obj.optString("password", ""));
+                net.hidden = obj.optBoolean("hidden", false);
+                parsedList.add(net);
+            }
+        }
+
+        if (parsedList.isEmpty()) {
+            Toast.makeText(this, "Nenhuma rede válida encontrada no arquivo.", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Importar " + parsedList.size() + " redes")
+                .setMessage("Como deseja importar as redes do backup?")
+                .setPositiveButton("Mesclar com atuais", (d, w) -> {
+                    int added = 0;
+                    int updated = 0;
+                    for (Net imported : parsedList) {
+                        Net existing = null;
+                        for (Net cur : nets) {
+                            if (cur.ssid.equalsIgnoreCase(imported.ssid)) {
+                                existing = cur;
+                                break;
+                            }
+                        }
+                        if (existing != null) {
+                            existing.sec = imported.sec;
+                            existing.pass = imported.pass;
+                            existing.hidden = imported.hidden;
+                            updated++;
+                        } else {
+                            nets.add(imported);
+                            added++;
+                        }
+                    }
+                    save();
+                    render(search != null && search.getText() != null ? search.getText().toString() : "");
+                    Toast.makeText(this, "Importação concluída: " + added + " novas, " + updated + " atualizadas.", Toast.LENGTH_LONG).show();
+                })
+                .setNeutralButton("Substituir tudo", (d, w) -> {
+                    nets.clear();
+                    nets.addAll(parsedList);
+                    save();
+                    render(search != null && search.getText() != null ? search.getText().toString() : "");
+                    Toast.makeText(this, "Base atualizada com " + parsedList.size() + " redes.", Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton("Cancelar", null)
+                .show();
+    }
+
+    private String encryptBackupPayload(String plainJson, String password) throws Exception {
+        SecureRandom random = new SecureRandom();
+        byte[] salt = new byte[16];
+        random.nextBytes(salt);
+        byte[] iv = new byte[12];
+        random.nextBytes(iv);
+
+        PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, 65536, 256);
+        SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+        byte[] keyBytes = factory.generateSecret(spec).getEncoded();
+        SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
+
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, keySpec, new GCMParameterSpec(128, iv));
+        byte[] cipherText = cipher.doFinal(plainJson.getBytes(StandardCharsets.UTF_8));
+
+        JSONObject rootObj = new JSONObject();
+        rootObj.put("encrypted", true);
+        rootObj.put("alg", "AES-256-GCM");
+        rootObj.put("salt", Base64.encodeToString(salt, Base64.NO_WRAP));
+        rootObj.put("iv", Base64.encodeToString(iv, Base64.NO_WRAP));
+        rootObj.put("data", Base64.encodeToString(cipherText, Base64.NO_WRAP));
+        return rootObj.toString(2);
+    }
+
+    private String decryptBackupPayload(JSONObject rootObj, String password) throws Exception {
+        byte[] salt = Base64.decode(rootObj.getString("salt"), Base64.NO_WRAP);
+        byte[] iv = Base64.decode(rootObj.getString("iv"), Base64.NO_WRAP);
+        byte[] cipherText = Base64.decode(rootObj.getString("data"), Base64.NO_WRAP);
+
+        PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, 65536, 256);
+        SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+        byte[] keyBytes = factory.generateSecret(spec).getEncoded();
+        SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
+
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, keySpec, new GCMParameterSpec(128, iv));
+        byte[] plainBytes = cipher.doFinal(cipherText);
+        return new String(plainBytes, StandardCharsets.UTF_8);
+    }
+
+    private void showAboutDialog() {
+        String versionName = "1.1";
+        try {
+            PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (pInfo.versionName != null && !pInfo.versionName.isEmpty()) {
+                versionName = pInfo.versionName;
+            }
+        } catch (Exception ignored) { }
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(24), dp(20), dp(24), dp(12));
+
+        int hatId = getResources().getIdentifier("chapeu", "drawable", getPackageName());
+        if (hatId != 0) {
+            ImageView icon = new ImageView(this);
+            icon.setImageResource(hatId);
+            icon.setAdjustViewBounds(true);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(72), dp(72));
+            iconLp.bottomMargin = dp(12);
+            box.addView(icon, iconLp);
+        }
+
+        TextView appTitle = new TextView(this);
+        appTitle.setText("Em TUDO dai graças");
+        appTitle.setTextSize(19);
+        appTitle.setTypeface(null, Typeface.BOLD);
+        appTitle.setGravity(Gravity.CENTER);
+        box.addView(appTitle);
+
+        TextView verView = new TextView(this);
+        verView.setText("Versão " + versionName);
+        verView.setTextSize(15);
+        verView.setGravity(Gravity.CENTER);
+        verView.setPadding(0, dp(6), 0, dp(14));
+        box.addView(verView);
+
+        TextView authorView = new TextView(this);
+        authorView.setText("Criado por Amsi72 - © Todos os Direitos Reservados");
+        authorView.setTextSize(14);
+        authorView.setTypeface(null, Typeface.BOLD);
+        authorView.setGravity(Gravity.CENTER);
+        box.addView(authorView);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Sobre")
+                .setView(box)
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    // =========================================================================
+    // RENDERIZAÇÃO E EXIBIÇÃO DA REDE SELECIONADA
+    // =========================================================================
 
     private void render(String query) {
         if (listBox == null) return;
@@ -619,7 +1162,6 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Não foi possível gerar o QR Code.", Toast.LENGTH_SHORT).show();
         }
 
-        // Botões Compartilhar, Editar e Excluir em equivalência total, linha única e contorno arredondado suave
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
@@ -690,11 +1232,15 @@ public class MainActivity extends Activity {
     }
 
     // =========================================================================
-    // ADIÇÃO DE REDES VIA LEITURA DE QR CODE E CADASTRO MANUAL
+    // ADIÇÃO DE REDES (MANUAL, LEITOR DE CÂMERA E GALERIA / PRINT)
     // =========================================================================
 
     private void showAddNetworkChoiceDialog() {
-        String[] choices = {"Cadastrar manualmente", "Ler QR Code"};
+        String[] choices = {
+                "Cadastrar manualmente",
+                "Ler QR Code (Câmera)",
+                "Galeria (Imagem / Print)"
+        };
         new AlertDialog.Builder(this)
                 .setTitle("Adicionar rede")
                 .setItems(choices, (dialog, which) -> {
@@ -702,10 +1248,100 @@ public class MainActivity extends Activity {
                         editDialog(null);
                     } else if (which == 1) {
                         requestCameraAndStartScanner();
+                    } else if (which == 2) {
+                        openGalleryForQrImage();
                     }
                 })
                 .setNegativeButton("Cancelar", null)
                 .show();
+    }
+
+    private void openGalleryForQrImage() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+            intent.setType("image/*");
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            suppressRelock = true;
+            startActivityForResult(Intent.createChooser(intent, "Selecione a imagem do QR Code"), REQUEST_PICK_GALLERY_QR);
+        } catch (Exception e) {
+            suppressRelock = false;
+            Toast.makeText(this, "Não foi possível abrir a galeria.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void decodeQrFromGalleryUri(Uri imageUri) {
+        try (InputStream in = getContentResolver().openInputStream(imageUri)) {
+            if (in == null) {
+                Toast.makeText(this, "Não foi possível abrir a imagem selecionada.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            byte[] temp = new byte[8192];
+            int read;
+            while ((read = in.read(temp)) != -1) {
+                buffer.write(temp, 0, read);
+            }
+            byte[] imageBytes = buffer.toByteArray();
+
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length, bounds);
+
+            int sampleSize = 1;
+            int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+            while (maxDim / sampleSize > 1200) {
+                sampleSize *= 2;
+            }
+
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sampleSize;
+            opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            Bitmap bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length, opts);
+            if (bitmap == null) {
+                Toast.makeText(this, "Não foi possível processar a imagem.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            Result decoded = decodeBitmapQr(bitmap);
+            if (decoded != null && decoded.getText() != null) {
+                onQrCodeDecoded(decoded.getText());
+            } else {
+                new AlertDialog.Builder(this)
+                        .setTitle("QR Code não identificado")
+                        .setMessage("Não foi possível encontrar um QR Code válido nessa imagem.")
+                        .setPositiveButton("OK", null)
+                        .show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Erro ao ler a imagem da galeria.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private Result decodeBitmapQr(Bitmap bitmap) {
+        int width = bitmap.getWidth();
+        int height = bitmap.getHeight();
+        int[] pixels = new int[width * height];
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
+
+        MultiFormatReader reader = new MultiFormatReader();
+        Map<DecodeHintType, Object> hints = new EnumMap<>(DecodeHintType.class);
+        hints.put(DecodeHintType.POSSIBLE_FORMATS, Collections.singletonList(BarcodeFormat.QR_CODE));
+        hints.put(DecodeHintType.CHARACTER_SET, "UTF-8");
+        hints.put(DecodeHintType.TRY_HARDER, Boolean.TRUE);
+        reader.setHints(hints);
+
+        RGBLuminanceSource source = new RGBLuminanceSource(width, height, pixels);
+        try {
+            return reader.decodeWithState(new BinaryBitmap(new HybridBinarizer(source)));
+        } catch (Exception ignored) {
+            reader.reset();
+        }
+        try {
+            return reader.decodeWithState(new BinaryBitmap(new HybridBinarizer(new InvertedLuminanceSource(source))));
+        } catch (Exception ignored) {
+            reader.reset();
+        }
+        return null;
     }
 
     private void requestCameraAndStartScanner() {
@@ -725,7 +1361,7 @@ public class MainActivity extends Activity {
             if (grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 showQrCameraScannerDialog();
             } else {
-                Toast.makeText(this, "Permissão da câmera negada. Não foi possível iniciar a leitura do QR Code.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Permissão da câmera negada. Você ainda pode importar o QR Code pela Galeria.", Toast.LENGTH_LONG).show();
             }
         }
     }
@@ -738,7 +1374,7 @@ public class MainActivity extends Activity {
         scannerBox.setPadding(dp(16), dp(12), dp(16), dp(12));
 
         TextView helper = new TextView(this);
-        helper.setText("Aponte a câmera para o QR Code da rede Wi-Fi.");
+        helper.setText("Aponte a câmera para o QR Code ou escolha uma imagem da Galeria.");
         helper.setTextSize(15);
         helper.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams helperLp = new LinearLayout.LayoutParams(
@@ -747,12 +1383,13 @@ public class MainActivity extends Activity {
         scannerBox.addView(helper, helperLp);
 
         SurfaceView surfaceView = new SurfaceView(this);
-        LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(dp(270), dp(270));
+        LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(dp(260), dp(260));
         scannerBox.addView(surfaceView, svLp);
 
         AlertDialog scannerDialog = new AlertDialog.Builder(this)
                 .setTitle("Ler QR Code")
                 .setView(scannerBox)
+                .setNeutralButton("Galeria", (d, w) -> openGalleryForQrImage())
                 .setNegativeButton("Cancelar", (d, w) -> d.dismiss())
                 .create();
         activeScannerDialog = scannerDialog;
@@ -1109,17 +1746,7 @@ public class MainActivity extends Activity {
 
     private void save() {
         try {
-            JSONArray array = new JSONArray();
-            for (Net net : nets) {
-                JSONObject obj = new JSONObject();
-                obj.put("ssid", net.ssid);
-                obj.put("security", net.sec);
-                obj.put("password", net.pass);
-                if (net.hidden) {
-                    obj.put("hidden", true);
-                }
-                array.put(obj);
-            }
+            JSONArray array = buildNetworksJsonArray();
             prefs.edit().putString("nets", array.toString()).apply();
         } catch (Exception e) {
             Toast.makeText(this, "Erro ao salvar as redes.", Toast.LENGTH_SHORT).show();
