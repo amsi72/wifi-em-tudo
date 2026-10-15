@@ -127,7 +127,6 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    // Construtor de AlertDialog que respeita o tema vigente (Claro ou Escuro)
     @SuppressWarnings("deprecation")
     private AlertDialog.Builder themedDialogBuilder() {
         int themeRes = dark
@@ -136,7 +135,6 @@ public class MainActivity extends Activity {
         return new AlertDialog.Builder(this, themeRes);
     }
 
-    // Estiliza o fundo e os botões do AlertDialog para combinar 100% com o tema ativo
     private void styleDialog(AlertDialog dialog) {
         if (dialog == null) return;
         try {
@@ -250,7 +248,6 @@ public class MainActivity extends Activity {
         return btn;
     }
 
-    // Cria o contêiner de fundo com a marca d'água grande e sutil do chapéu (chapeu.png)
     private FrameLayout createWatermarkedScreenContainer(View foregroundContent) {
         FrameLayout container = new FrameLayout(this);
         container.setBackgroundColor(bg());
@@ -359,10 +356,6 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Não foi possível ler redes.json. Confira o formato do arquivo.", Toast.LENGTH_LONG).show();
         }
     }
-
-    // =========================================================================
-    // TELA DE AUTENTICAÇÃO (COM MARCA D'ÁGUA SUTIL E TEMA VIGENTE)
-    // =========================================================================
 
     private void showAuth() {
         showAuth(true);
@@ -600,10 +593,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // =========================================================================
-    // INTERFACE PRINCIPAL (COM MARCA D'ÁGUA, 'X' NA BUSCA E BOTÃO MENOR)
-    // =========================================================================
-
     private void buildUI() {
         String currentQuery = (search != null && search.getText() != null) ? search.getText().toString() : "";
 
@@ -678,7 +667,7 @@ public class MainActivity extends Activity {
 
         root.addView(header, headerLp);
 
-        // Caixa de pesquisa em formato de pílula com botão '✕' integrado para limpar tudo
+        // Caixa de pesquisa em formato de pílula com botão '✕' para limpar tudo
         LinearLayout searchContainer = new LinearLayout(this);
         searchContainer.setOrientation(LinearLayout.HORIZONTAL);
         searchContainer.setGravity(Gravity.CENTER_VERTICAL);
@@ -726,7 +715,7 @@ public class MainActivity extends Activity {
         searchParams.setMargins(dp(2), dp(6), dp(2), dp(8));
         root.addView(searchContainer, searchParams);
 
-        // Botão "Adicionar Rede" menor que a caixa de pesquisa, centralizado e com fonte uniformizada
+        // Botão "Adicionar Rede" menor, centralizado e uniformizado
         Button add = createPillButton("Adicionar Rede", 14.5f, false);
         GradientDrawable addPillBg = new GradientDrawable();
         addPillBg.setShape(GradientDrawable.RECTANGLE);
@@ -767,10 +756,6 @@ public class MainActivity extends Activity {
             render("");
         }
     }
-
-    // =========================================================================
-    // DIÁLOGOS DO MENU HAMBÚRGUER NO TEMA VIGENTE (CLARO / ESCURO)
-    // =========================================================================
 
     private void showThemedOptionListDialog(String titleText, String[] items, final OnOptionSelectedListener listener) {
         LinearLayout box = new LinearLayout(this);
@@ -1279,10 +1264,6 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
-    // =========================================================================
-    // RENDERIZAÇÃO E EXIBIÇÃO DA REDE SELECIONADA
-    // =========================================================================
-
     private void render(String query) {
         if (listBox == null) return;
         listBox.removeAllViews();
@@ -1444,10 +1425,6 @@ public class MainActivity extends Activity {
         return value.replace("\\", "\\\\").replace(";", "\\;")
                 .replace(",", "\\,").replace(":", "\\:");
     }
-
-    // =========================================================================
-    // ADIÇÃO DE REDES (MANUAL, LEITOR DE CÂMERA E GALERIA / PRINT)
-    // =========================================================================
 
     private void showAddNetworkChoiceDialog() {
         String[] choices = {
