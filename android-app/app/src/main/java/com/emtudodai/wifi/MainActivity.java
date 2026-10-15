@@ -2387,4 +2387,60 @@ public class MainActivity extends Activity {
         }
         form.addView(ssid, lp1);
         form.addView(password, lp2);
-        form.addView(security, new LinearLayout.LayoutParams
+        form.addView(security, new LinearLayout.LayoutParams(-1, -2));
+
+        AlertDialog dialog = themedDialogBuilder()
+                .setView(form)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Salvar", (d, which) -> {
+                    String name = ssid.getText().toString().trim();
+                    if (name.isEmpty()) {
+                        Toast.makeText(this, "Informe o nome da rede.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String pass = password.getText().toString();
+                    String sec = options[security.getSelectedItemPosition()];
+                    if (editing == null) {
+                        saveNetworkCheckingDuplicates(new Net(name, sec, pass));
+                    } else {
+                        editing.ssid = name;
+                        editing.sec = sec;
+                        editing.pass = pass;
+                        save();
+                        search.setText(name);
+                        render(name);
+                    }
+                }).create();
+        trackAndShowDialog(dialog);
+    }
+
+    private void save() {
+        try {
+            JSONArray array = buildNetworksJsonArray();
+            prefs.edit()
+                    .putString("nets", array.toString())
+                    .putBoolean("db_initialized", true)
+                    .apply();
+        } catch (Exception e) {
+            Toast.makeText(this, "Erro ao salvar as redes.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        cancelActiveBiometricSignal();
+        dismissAllOpenDialogs();
+    }
+
+    private static class Net {
+        String ssid, sec, pass;
+        boolean hidden = false;
+
+        Net(String ssid, String sec, String pass) {
+            this.ssid = ssid;
+            this.sec = sec;
+            this.pass = pass;
+        }
+    }
+}
