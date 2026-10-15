@@ -1,1 +1,37 @@
-plugins { id 'com.android.application' version '8.6.1' apply false }
+plugins {
+    id 'com.android.application'
+}
+
+// ============================================================================
+// MODELO DE MARCAÇÃO E ATUALIZAÇÃO AUTOMÁTICA DE VERSÃO (Série 2.x)
+// - MAJOR (2): Mudança de geração / grande pacote de recursos (2.0, 3.0...)
+// - MINOR: Incrementado automaticamente pelo número do build no GitHub Actions
+//   (ex.: 2.1, 2.2, 2.3...) ou fixado localmente.
+// ============================================================================
+def versionMajor = 2
+def envRunNumber = System.getenv("GITHUB_RUN_NUMBER")
+def versionMinor = envRunNumber != null ? envRunNumber.toInteger() : 0
+def computedVersionCode = (versionMajor * 1000) + versionMinor
+def computedVersionName = "${versionMajor}.${versionMinor}"
+
+android {
+    namespace 'com.emtudodai.wifi'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.emtudodai.wifi"
+        minSdk 28
+        targetSdk 34
+        versionCode computedVersionCode
+        versionName computedVersionName
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
+}
