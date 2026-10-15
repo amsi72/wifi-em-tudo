@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
     private LinearLayout root, listBox;
     private EditText search;
     private final ArrayList<Net> nets = new ArrayList<>();
+    private final ArrayList<AlertDialog> openDialogs = new ArrayList<>();
     private SharedPreferences prefs;
     private CancellationSignal cancellationSignal;
     private AlertDialog activeScannerDialog;
@@ -132,6 +133,31 @@ public class MainActivity extends Activity {
                 ? android.R.style.Theme_DeviceDefault_Dialog_Alert
                 : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
         return new AlertDialog.Builder(this, themeRes);
+    }
+
+    private void trackAndShowDialog(final AlertDialog dialog) {
+        if (dialog == null) return;
+        openDialogs.add(dialog);
+        dialog.setOnShowListener(d -> styleDialog(dialog));
+        dialog.setOnDismissListener(d -> openDialogs.remove(dialog));
+        dialog.show();
+    }
+
+    private void dismissAllOpenDialogs() {
+        for (AlertDialog d : new ArrayList<>(openDialogs)) {
+            try {
+                if (d != null && d.isShowing()) {
+                    d.dismiss();
+                }
+            } catch (Exception ignored) { }
+        }
+        openDialogs.clear();
+        if (activeScannerDialog != null && activeScannerDialog.isShowing()) {
+            try {
+                activeScannerDialog.dismiss();
+            } catch (Exception ignored) { }
+            activeScannerDialog = null;
+        }
     }
 
     private void styleDialog(AlertDialog dialog) {
@@ -247,7 +273,6 @@ public class MainActivity extends Activity {
         return btn;
     }
 
-    // Marca d'água sutil: sem ColorFilter no tema escuro para preservar os detalhes pretos internos do chapéu
     private FrameLayout createWatermarkedScreenContainer(View foregroundContent) {
         FrameLayout container = new FrameLayout(this);
         container.setBackgroundColor(bg());
@@ -293,17 +318,34 @@ public class MainActivity extends Activity {
         showAuth(true);
     }
 
+    // Reset total da tela e bloqueio imediato toda vez que sair do aplicativo
+    private void resetScreenAndLock() {
+        isUnlocked = false;
+        cancelActiveBiometricSignal();
+        dismissAllOpenDialogs();
+        if (search != null) {
+            search.setText("");
+            search.clearFocus();
+        }
+        if (listBox != null) {
+            listBox.removeAllViews();
+        }
+        showAuth(false);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (!suppressRelock && !isChangingConfigurations()) {
+            resetScreenAndLock();
+        }
+    }
+
     @Override
     protected void onStop() {
         super.onStop();
-        if (activeScannerDialog != null && activeScannerDialog.isShowing()) {
-            activeScannerDialog.dismiss();
-            activeScannerDialog = null;
-        }
         if (!suppressRelock && !isChangingConfigurations()) {
-            isUnlocked = false;
-            cancelActiveBiometricSignal();
-            showAuth(false);
+            resetScreenAndLock();
         }
     }
 
@@ -315,11 +357,14 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Carrega o banco preservando 100% do banco salvo nas atualizações (nunca substitui pelo redes.json antigo se já existir banco salvo)
     private void load() {
         nets.clear();
         try {
+            boolean alreadyInitialized = prefs.getBoolean("db_initialized", false) || prefs.contains("nets");
             String data = prefs.getString("nets", "");
-            if (data.isEmpty()) {
+
+            if (!alreadyInitialized) {
                 int id = getResources().getIdentifier("redes", "raw", getPackageName());
                 if (id == 0) {
                     Toast.makeText(this, "Arquivo redes.json não encontrado em res/raw.", Toast.LENGTH_LONG).show();
@@ -332,6 +377,15 @@ public class MainActivity extends Activity {
                     while ((line = reader.readLine()) != null) sb.append(line);
                 }
                 data = sb.toString();
+                // Grava imediatamente no armazenamento persistente para que futuras atualizações nunca sobrescrevam o banco
+                prefs.edit()
+                        .putString("nets", data)
+                        .putBoolean("db_initialized", true)
+                        .apply();
+            }
+
+            if (data == null || data.trim().isEmpty()) {
+                return;
             }
 
             JSONArray array = new JSONArray(data);
@@ -349,7 +403,7 @@ public class MainActivity extends Activity {
                 }
             }
         } catch (Exception e) {
-            Toast.makeText(this, "Não foi possível ler redes.json. Confira o formato do arquivo.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Não foi possível ler o banco de redes.", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -452,6 +506,8 @@ public class MainActivity extends Activity {
         isUnlocked = true;
         suppressRelock = false;
         cancelActiveBiometricSignal();
+        dismissAllOpenDialogs();
+        search = null;
         buildUI();
     }
 
@@ -538,6 +594,8 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Cancelar", (d, w) -> d.dismiss())
                 .create();
 
+        openDialogs.add(dialog);
+        dialog.setOnDismissListener(d -> openDialogs.remove(dialog));
         dialog.setOnShowListener(d -> {
             styleDialog(dialog);
             Button enterBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
@@ -590,8 +648,6 @@ public class MainActivity extends Activity {
     }
 
     private void buildUI() {
-        String currentQuery = (search != null && search.getText() != null) ? search.getText().toString() : "";
-
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.TRANSPARENT);
@@ -744,13 +800,7 @@ public class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable e) {}
         });
 
-        if (!currentQuery.isEmpty()) {
-            search.setText(currentQuery);
-            search.setSelection(currentQuery.length());
-            clearBtn.setVisibility(View.VISIBLE);
-        } else {
-            render("");
-        }
+        render("");
     }
 
     private void showThemedOptionListDialog(String titleText, String[] items, final OnOptionSelectedListener listener) {
@@ -781,8 +831,7 @@ public class MainActivity extends Activity {
             box.addView(itemBtn, lp);
         }
 
-        dialog.setOnShowListener(d -> styleDialog(dialog));
-        dialog.show();
+        trackAndShowDialog(dialog);
     }
 
     private interface OnOptionSelectedListener {
@@ -790,7 +839,13 @@ public class MainActivity extends Activity {
     }
 
     private void showHamburgerMenu(View anchor) {
-        String[] menuItems = {"Listar todas as redes", "Exportar", "Backup", "Sobre"};
+        String[] menuItems = {
+                "Listar todas as redes",
+                "Exportar",
+                "Backup",
+                "Excluir banco de senhas",
+                "Sobre"
+        };
         showThemedOptionListDialog("Menu", menuItems, which -> {
             if (which == 0) {
                 showAllNetworksTableDialog();
@@ -799,12 +854,44 @@ public class MainActivity extends Activity {
             } else if (which == 2) {
                 showBackupMenuDialog();
             } else if (which == 3) {
+                showDeleteDatabaseConfirmationDialog();
+            } else if (which == 4) {
                 showAboutDialog();
             }
         });
     }
 
-    // Exibe todas as redes guardadas numa tabela/lista organizada
+    private void showDeleteDatabaseConfirmationDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(16), dp(20), dp(8));
+
+        TextView title = text("Excluir banco de senhas", 19, true);
+        title.setPadding(0, 0, 0, dp(6));
+        box.addView(title);
+
+        TextView msg = text("Tem certeza de que deseja apagar todas as " + nets.size() + " redes e senhas salvas neste aplicativo?\n\nEsta ação deixará o banco de senhas vazio.", 15, false);
+        msg.setTextColor(muted());
+        box.addView(msg);
+
+        AlertDialog dialog = themedDialogBuilder()
+                .setView(box)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Excluir tudo", (d, w) -> {
+                    nets.clear();
+                    save();
+                    if (search != null) {
+                        search.setText("");
+                    }
+                    if (listBox != null) {
+                        listBox.removeAllViews();
+                    }
+                    Toast.makeText(this, "Banco de senhas excluído com sucesso.", Toast.LENGTH_LONG).show();
+                })
+                .create();
+        trackAndShowDialog(dialog);
+    }
+
     private void showAllNetworksTableDialog() {
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -815,7 +902,6 @@ public class MainActivity extends Activity {
         title.setPadding(dp(4), 0, dp(4), dp(10));
         container.addView(title);
 
-        // Cabeçalho da Tabela
         LinearLayout headerRow = new LinearLayout(this);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -910,8 +996,7 @@ public class MainActivity extends Activity {
         container.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, maxScrollHeight));
 
-        dialog.setOnShowListener(d -> styleDialog(dialog));
-        dialog.show();
+        trackAndShowDialog(dialog);
     }
 
     private void showExportOptionsDialog() {
@@ -1104,8 +1189,7 @@ public class MainActivity extends Activity {
                     launchCreateDocument("application/json", fileName, REQUEST_CREATE_BACKUP);
                 })
                 .create();
-        dialog.setOnShowListener(d -> styleDialog(dialog));
-        dialog.show();
+        trackAndShowDialog(dialog);
     }
 
     private void writeBackupToUri(Uri uri, String password) {
@@ -1201,8 +1285,7 @@ public class MainActivity extends Activity {
                     }
                 })
                 .create();
-        dialog.setOnShowListener(d -> styleDialog(dialog));
-        dialog.show();
+        trackAndShowDialog(dialog);
     }
 
     private void applyImportedJsonArray(JSONArray array) {
@@ -1275,8 +1358,7 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("Cancelar", null)
                 .create();
-        dialog.setOnShowListener(d -> styleDialog(dialog));
-        dialog.show();
+        trackAndShowDialog(dialog);
     }
 
     private String encryptBackupPayload(String plainJson, String password) throws Exception {
@@ -1320,7 +1402,6 @@ public class MainActivity extends Activity {
         return new String(plainBytes, StandardCharsets.UTF_8);
     }
 
-    // Janela Sobre: sem ColorFilter no tema escuro para exibir o chapéu com todos os seus detalhes originais
     private void showAboutDialog() {
         String versionName = "2.0";
         try {
@@ -1367,8 +1448,7 @@ public class MainActivity extends Activity {
                 .setView(box)
                 .setPositiveButton("OK", null)
                 .create();
-        dialog.setOnShowListener(d -> styleDialog(dialog));
-        dialog.show();
+        trackAndShowDialog(dialog);
     }
 
     private void render(String query) {
@@ -1481,8 +1561,7 @@ public class MainActivity extends Activity {
                         save();
                         render(search.getText().toString());
                     }).create();
-            delDialog.setOnShowListener(d -> styleDialog(delDialog));
-            delDialog.show();
+            trackAndShowDialog(delDialog);
         });
 
         int btnHeight = dp(42);
@@ -1622,8 +1701,7 @@ public class MainActivity extends Activity {
                 .setView(box)
                 .setPositiveButton("OK", null)
                 .create();
-        dialog.setOnShowListener(d -> styleDialog(dialog));
-        dialog.show();
+        trackAndShowDialog(dialog);
     }
 
     private Result decodeBitmapQr(Bitmap bitmap) {
@@ -1705,6 +1783,7 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Cancelar", (d, w) -> d.dismiss())
                 .create();
         activeScannerDialog = scannerDialog;
+        openDialogs.add(scannerDialog);
 
         final Camera[] cameraRef = new Camera[1];
         final boolean[] decoded = {false};
@@ -1773,6 +1852,7 @@ public class MainActivity extends Activity {
 
         scannerDialog.setOnDismissListener(d -> {
             stopAndReleaseCamera(cameraRef);
+            openDialogs.remove(scannerDialog);
             if (activeScannerDialog == scannerDialog) {
                 activeScannerDialog = null;
             }
@@ -1965,8 +2045,7 @@ public class MainActivity extends Activity {
                     saveNetworkCheckingDuplicates(confirmed);
                 })
                 .create();
-        dialog.setOnShowListener(d -> styleDialog(dialog));
-        dialog.show();
+        trackAndShowDialog(dialog);
     }
 
     private void saveNetworkCheckingDuplicates(Net newNet) {
@@ -2004,8 +2083,7 @@ public class MainActivity extends Activity {
                         Toast.makeText(this, "Dados da rede atualizados.", Toast.LENGTH_SHORT).show();
                     })
                     .create();
-            dupDialog.setOnShowListener(d -> styleDialog(dupDialog));
-            dupDialog.show();
+            trackAndShowDialog(dupDialog);
         } else {
             nets.add(newNet);
             save();
@@ -2068,14 +2146,16 @@ public class MainActivity extends Activity {
                         render(name);
                     }
                 }).create();
-        dialog.setOnShowListener(d -> styleDialog(dialog));
-        dialog.show();
+        trackAndShowDialog(dialog);
     }
 
     private void save() {
         try {
             JSONArray array = buildNetworksJsonArray();
-            prefs.edit().putString("nets", array.toString()).apply();
+            prefs.edit()
+                    .putString("nets", array.toString())
+                    .putBoolean("db_initialized", true)
+                    .apply();
         } catch (Exception e) {
             Toast.makeText(this, "Erro ao salvar as redes.", Toast.LENGTH_SHORT).show();
         }
@@ -2085,6 +2165,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         cancelActiveBiometricSignal();
+        dismissAllOpenDialogs();
     }
 
     private static class Net {
