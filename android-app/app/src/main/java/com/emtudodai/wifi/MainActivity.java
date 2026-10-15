@@ -93,6 +93,7 @@ public class MainActivity extends Activity {
     private boolean dark = false;
     private boolean isUnlocked = false;
     private boolean suppressRelock = false;
+    private boolean showingNetworkDetail = false;
 
     private String pendingBackupPassword = "";
     private String pendingExportFormat = "json";
@@ -318,9 +319,22 @@ public class MainActivity extends Activity {
         showAuth(true);
     }
 
+    // Trata o botão/gesto Voltar do sistema Android quando um cartão de rede estiver aberto
+    @Override
+    public void onBackPressed() {
+        if (isUnlocked && showingNetworkDetail) {
+            showingNetworkDetail = false;
+            String q = (search != null && search.getText() != null) ? search.getText().toString() : "";
+            render(q);
+            return;
+        }
+        super.onBackPressed();
+    }
+
     // Reset total da tela e bloqueio imediato toda vez que sair do aplicativo
     private void resetScreenAndLock() {
         isUnlocked = false;
+        showingNetworkDetail = false;
         cancelActiveBiometricSignal();
         dismissAllOpenDialogs();
         if (search != null) {
@@ -357,7 +371,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Carrega o banco preservando 100% do banco salvo nas atualizações (nunca substitui pelo redes.json antigo se já existir banco salvo)
     private void load() {
         nets.clear();
         try {
@@ -377,7 +390,6 @@ public class MainActivity extends Activity {
                     while ((line = reader.readLine()) != null) sb.append(line);
                 }
                 data = sb.toString();
-                // Grava imediatamente no armazenamento persistente para que futuras atualizações nunca sobrescrevam o banco
                 prefs.edit()
                         .putString("nets", data)
                         .putBoolean("db_initialized", true)
@@ -413,6 +425,7 @@ public class MainActivity extends Activity {
 
     private void showAuth(boolean autoPromptBiometric) {
         isUnlocked = false;
+        showingNetworkDetail = false;
 
         LinearLayout authRoot = new LinearLayout(this);
         authRoot.setOrientation(LinearLayout.VERTICAL);
@@ -505,6 +518,7 @@ public class MainActivity extends Activity {
         if (isUnlocked || isFinishing()) return;
         isUnlocked = true;
         suppressRelock = false;
+        showingNetworkDetail = false;
         cancelActiveBiometricSignal();
         dismissAllOpenDialogs();
         search = null;
@@ -648,6 +662,8 @@ public class MainActivity extends Activity {
     }
 
     private void buildUI() {
+        showingNetworkDetail = false;
+
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.TRANSPARENT);
@@ -1452,9 +1468,10 @@ public class MainActivity extends Activity {
     }
 
     private void render(String query) {
+        showingNetworkDetail = false;
         if (listBox == null) return;
         listBox.removeAllViews();
-        String q = query.trim().toLowerCase(Locale.ROOT);
+        String q = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
         if (q.isEmpty()) return;
 
         int count = 0;
@@ -1481,6 +1498,8 @@ public class MainActivity extends Activity {
     }
 
     private void showNetwork(Net net) {
+        showingNetworkDetail = true;
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
@@ -1531,6 +1550,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Não foi possível gerar o QR Code.", Toast.LENGTH_SHORT).show();
         }
 
+        // Linha 1 de ações: Compartilhar, Editar e Excluir
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
@@ -1581,6 +1601,18 @@ public class MainActivity extends Activity {
 
         box.addView(actions, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Botão Voltar logo abaixo, retornando para a lista de pesquisa
+        Button backBtn = createPillButton("Voltar", 14f, false);
+        backBtn.setOnClickListener(v -> {
+            showingNetworkDetail = false;
+            String currentQuery = (search != null && search.getText() != null) ? search.getText().toString() : "";
+            render(currentQuery);
+        });
+        LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        backLp.topMargin = dp(10);
+        box.addView(backBtn, backLp);
 
         listBox.removeAllViews();
         LinearLayout.LayoutParams boxLp = new LinearLayout.LayoutParams(
