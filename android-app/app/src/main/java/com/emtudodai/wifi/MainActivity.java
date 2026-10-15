@@ -15,7 +15,6 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.pdf.PdfDocument;
@@ -248,6 +247,7 @@ public class MainActivity extends Activity {
         return btn;
     }
 
+    // Marca d'água sutil: sem ColorFilter no tema escuro para preservar os detalhes pretos internos do chapéu
     private FrameLayout createWatermarkedScreenContainer(View foregroundContent) {
         FrameLayout container = new FrameLayout(this);
         container.setBackgroundColor(bg());
@@ -257,12 +257,8 @@ public class MainActivity extends Activity {
             ImageView watermark = new ImageView(this);
             watermark.setImageResource(hatId);
             watermark.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            if (dark) {
-                watermark.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_ATOP);
-                watermark.setAlpha(0.06f);
-            } else {
-                watermark.setAlpha(0.05f);
-            }
+            watermark.clearColorFilter();
+            watermark.setAlpha(dark ? 0.04f : 0.05f);
             FrameLayout.LayoutParams wmParams = new FrameLayout.LayoutParams(dp(340), dp(340));
             wmParams.gravity = Gravity.CENTER;
             wmParams.topMargin = dp(40);
@@ -794,16 +790,128 @@ public class MainActivity extends Activity {
     }
 
     private void showHamburgerMenu(View anchor) {
-        String[] menuItems = {"Exportar", "Backup", "Sobre"};
+        String[] menuItems = {"Listar todas as redes", "Exportar", "Backup", "Sobre"};
         showThemedOptionListDialog("Menu", menuItems, which -> {
             if (which == 0) {
-                showExportOptionsDialog();
+                showAllNetworksTableDialog();
             } else if (which == 1) {
-                showBackupMenuDialog();
+                showExportOptionsDialog();
             } else if (which == 2) {
+                showBackupMenuDialog();
+            } else if (which == 3) {
                 showAboutDialog();
             }
         });
+    }
+
+    // Exibe todas as redes guardadas numa tabela/lista organizada
+    private void showAllNetworksTableDialog() {
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(14), dp(16), dp(14), dp(8));
+
+        TextView title = text("Todas as redes (" + nets.size() + ")", 19, true);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(dp(4), 0, dp(4), dp(10));
+        container.addView(title);
+
+        // Cabeçalho da Tabela
+        LinearLayout headerRow = new LinearLayout(this);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable headerBg = new GradientDrawable();
+        headerBg.setShape(GradientDrawable.RECTANGLE);
+        headerBg.setCornerRadius(dp(8));
+        headerBg.setColor(bg());
+        headerBg.setStroke(dp(1), accent());
+        headerRow.setBackground(headerBg);
+
+        TextView colSsid = text("Rede (SSID)", 13, true);
+        colSsid.setTextColor(accent());
+        colSsid.setPadding(0, 0, dp(4), 0);
+
+        TextView colSec = text("Seg.", 13, true);
+        colSec.setTextColor(accent());
+        colSec.setPadding(0, 0, dp(4), 0);
+
+        TextView colPass = text("Senha", 13, true);
+        colPass.setTextColor(accent());
+        colPass.setPadding(0, 0, 0, 0);
+
+        headerRow.addView(colSsid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
+        headerRow.addView(colSec, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.7f));
+        headerRow.addView(colPass, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f));
+
+        LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        headerLp.bottomMargin = dp(6);
+        container.addView(headerRow, headerLp);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout rowsBox = new LinearLayout(this);
+        rowsBox.setOrientation(LinearLayout.VERTICAL);
+
+        final AlertDialog dialog = themedDialogBuilder()
+                .setView(container)
+                .setPositiveButton("Fechar", null)
+                .create();
+
+        ArrayList<Net> sorted = new ArrayList<>(nets);
+        Collections.sort(sorted, (a, b) -> a.ssid.compareToIgnoreCase(b.ssid));
+
+        for (int i = 0; i < sorted.size(); i++) {
+            final Net n = sorted.get(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(10), dp(10), dp(10));
+
+            GradientDrawable rowBg = new GradientDrawable();
+            rowBg.setShape(GradientDrawable.RECTANGLE);
+            rowBg.setCornerRadius(dp(8));
+            rowBg.setColor((i % 2 == 0) ? bg() : card());
+            row.setBackground(rowBg);
+
+            TextView c1 = new TextView(this);
+            c1.setText(n.ssid);
+            c1.setTextSize(14);
+            c1.setTypeface(null, Typeface.BOLD);
+            c1.setTextColor(fg());
+            c1.setPadding(0, 0, dp(4), 0);
+
+            TextView c2 = new TextView(this);
+            c2.setText(n.sec);
+            c2.setTextSize(13);
+            c2.setTextColor(muted());
+            c2.setPadding(0, 0, dp(4), 0);
+
+            TextView c3 = new TextView(this);
+            c3.setText(n.pass.isEmpty() ? "(sem senha)" : n.pass);
+            c3.setTextSize(13);
+            c3.setTextColor(fg());
+
+            row.addView(c1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
+            row.addView(c2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.7f));
+            row.addView(c3, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f));
+
+            row.setOnClickListener(v -> {
+                dialog.dismiss();
+                showNetwork(n);
+            });
+
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = dp(4);
+            rowsBox.addView(row, rowLp);
+        }
+
+        scroll.addView(rowsBox);
+        int maxScrollHeight = (int) (getResources().getDisplayMetrics().heightPixels * 0.58f);
+        container.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, maxScrollHeight));
+
+        dialog.setOnShowListener(d -> styleDialog(dialog));
+        dialog.show();
     }
 
     private void showExportOptionsDialog() {
@@ -1212,6 +1320,7 @@ public class MainActivity extends Activity {
         return new String(plainBytes, StandardCharsets.UTF_8);
     }
 
+    // Janela Sobre: sem ColorFilter no tema escuro para exibir o chapéu com todos os seus detalhes originais
     private void showAboutDialog() {
         String versionName = "2.0";
         try {
@@ -1232,10 +1341,8 @@ public class MainActivity extends Activity {
             icon.setImageResource(hatId);
             icon.setAdjustViewBounds(true);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            if (dark) {
-                icon.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_ATOP);
-            }
-            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(76), dp(76));
+            icon.clearColorFilter();
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(84), dp(84));
             iconLp.bottomMargin = dp(12);
             box.addView(icon, iconLp);
         }
