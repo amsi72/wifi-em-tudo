@@ -20,11 +20,14 @@ import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -95,6 +98,47 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    private Button createPillButton(String label, float textSizeSp, boolean filledAccent) {
+        Button btn = new Button(this);
+        btn.setText(label);
+        btn.setAllCaps(false);
+        btn.setSingleLine(true);
+        btn.setEllipsize(TextUtils.TruncateAt.END);
+        btn.setTextSize(textSizeSp);
+        btn.setTypeface(null, Typeface.BOLD);
+        btn.setGravity(Gravity.CENTER);
+        btn.setIncludeFontPadding(false);
+
+        GradientDrawable pill = new GradientDrawable();
+        pill.setShape(GradientDrawable.RECTANGLE);
+        pill.setCornerRadius(dp(999));
+        if (filledAccent) {
+            pill.setColor(accent());
+            btn.setTextColor(dark ? Color.rgb(18, 24, 35) : Color.WHITE);
+        } else {
+            pill.setColor(bg());
+            pill.setStroke(dp(1), accent());
+            btn.setTextColor(fg());
+        }
+        btn.setBackground(pill);
+        btn.setPadding(dp(6), 0, dp(6), 0);
+        return btn;
+    }
+
+    private void applySafeWindowInsets(final View targetView, final int baseLeft, final int baseTop, final int baseRight, final int baseBottom) {
+        targetView.setPadding(baseLeft, baseTop, baseRight, baseBottom);
+        if (Build.VERSION.SDK_INT >= 23) {
+            targetView.setOnApplyWindowInsetsListener((v, insets) -> {
+                int sysTop = insets.getSystemWindowInsetTop();
+                int sysBottom = insets.getSystemWindowInsetBottom();
+                int finalTop = Math.max(baseTop, sysTop + dp(16));
+                int finalBottom = baseBottom + (sysBottom > 0 ? sysBottom : 0);
+                v.setPadding(baseLeft, finalTop, baseRight, finalBottom);
+                return insets;
+            });
+        }
+    }
+
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -111,7 +155,6 @@ public class MainActivity extends Activity {
             activeScannerDialog.dismiss();
             activeScannerDialog = null;
         }
-        // Bloqueio imediato ao sair da tela do aplicativo (exceto durante fluxos internos de permissão/PIN/compartilhamento)
         if (!suppressRelock && !isChangingConfigurations()) {
             isUnlocked = false;
             cancelActiveBiometricSignal();
@@ -180,14 +223,14 @@ public class MainActivity extends Activity {
         authRoot.setOrientation(LinearLayout.VERTICAL);
         authRoot.setGravity(Gravity.CENTER);
         authRoot.setBackgroundColor(bg());
-        authRoot.setPadding(dp(20), dp(20), dp(20), dp(20));
+        applySafeWindowInsets(authRoot, dp(20), dp(44), dp(20), dp(24));
 
         LinearLayout authCard = new LinearLayout(this);
         authCard.setOrientation(LinearLayout.VERTICAL);
         authCard.setGravity(Gravity.CENTER_HORIZONTAL);
         GradientDrawable cardDrawable = new GradientDrawable();
         cardDrawable.setShape(GradientDrawable.RECTANGLE);
-        cardDrawable.setCornerRadius(dp(18));
+        cardDrawable.setCornerRadius(dp(20));
         cardDrawable.setColor(card());
         cardDrawable.setStroke(dp(1), accent());
         authCard.setBackground(cardDrawable);
@@ -218,21 +261,10 @@ public class MainActivity extends Activity {
         authCard.addView(desc, descLp);
 
         // Opção Principal: Biometria
-        Button btnBiometric = new Button(this);
-        btnBiometric.setText("Autenticar com biometria");
-        btnBiometric.setAllCaps(false);
-        btnBiometric.setTextSize(17);
-        btnBiometric.setTypeface(null, Typeface.BOLD);
-        btnBiometric.setTextColor(dark ? Color.rgb(18, 24, 35) : Color.WHITE);
-        GradientDrawable bioBg = new GradientDrawable();
-        bioBg.setShape(GradientDrawable.RECTANGLE);
-        bioBg.setCornerRadius(dp(12));
-        bioBg.setColor(accent());
-        btnBiometric.setBackground(bioBg);
-        btnBiometric.setPadding(dp(16), dp(14), dp(16), dp(14));
+        Button btnBiometric = createPillButton("Autenticar com biometria", 16f, true);
         btnBiometric.setOnClickListener(v -> triggerBiometricPrompt());
         LinearLayout.LayoutParams bioLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
         bioLp.bottomMargin = dp(18);
         authCard.addView(btnBiometric, bioLp);
 
@@ -241,44 +273,22 @@ public class MainActivity extends Activity {
         altHeader.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams altHeaderLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        altHeaderLp.bottomMargin = dp(6);
+        altHeaderLp.bottomMargin = dp(8);
         authCard.addView(altHeader, altHeaderLp);
 
         // Alternativa 1: PIN, senha ou padrão do aparelho
-        Button btnDeviceCred = new Button(this);
-        btnDeviceCred.setText("Usar PIN, senha ou padrão do aparelho");
-        btnDeviceCred.setAllCaps(false);
-        btnDeviceCred.setTextSize(15);
-        btnDeviceCred.setTextColor(fg());
-        GradientDrawable altBg1 = new GradientDrawable();
-        altBg1.setShape(GradientDrawable.RECTANGLE);
-        altBg1.setCornerRadius(dp(10));
-        altBg1.setColor(bg());
-        altBg1.setStroke(dp(1), accent());
-        btnDeviceCred.setBackground(altBg1);
-        btnDeviceCred.setPadding(dp(14), dp(12), dp(14), dp(12));
+        Button btnDeviceCred = createPillButton("Usar PIN, senha ou padrão do aparelho", 14.5f, false);
         btnDeviceCred.setOnClickListener(v -> triggerDeviceCredentialAuth());
         LinearLayout.LayoutParams altLp1 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
         altLp1.bottomMargin = dp(10);
         authCard.addView(btnDeviceCred, altLp1);
 
         // Alternativa 2: Senha do aplicativo (98074)
-        Button btnAppPass = new Button(this);
-        btnAppPass.setText("Usar senha do aplicativo");
-        btnAppPass.setAllCaps(false);
-        btnAppPass.setTextSize(15);
-        btnAppPass.setTextColor(fg());
-        GradientDrawable altBg2 = new GradientDrawable();
-        altBg2.setShape(GradientDrawable.RECTANGLE);
-        altBg2.setCornerRadius(dp(10));
-        altBg2.setColor(bg());
-        altBg2.setStroke(dp(1), accent());
-        btnAppPass.setBackground(altBg2);
-        btnAppPass.setPadding(dp(14), dp(12), dp(14), dp(12));
+        Button btnAppPass = createPillButton("Usar senha do aplicativo", 14.5f, false);
         btnAppPass.setOnClickListener(v -> showAppPasswordDialog());
         LinearLayout.LayoutParams altLp2 = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
         authCard.addView(btnAppPass, altLp2);
 
         authRoot.addView(authCard, new LinearLayout.LayoutParams(
@@ -416,7 +426,7 @@ public class MainActivity extends Activity {
     }
 
     // =========================================================================
-    // INTERFACE PRINCIPAL (CHAVE DE TEMA NO TOPO, ADICIONAR ABAIXO DA BUSCA)
+    // INTERFACE PRINCIPAL REFINADA (ESPACAMENTO SUPERIOR SEGURO E BOTOES SUAVES)
     // =========================================================================
 
     private void buildUI() {
@@ -424,12 +434,18 @@ public class MainActivity extends Activity {
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(10), dp(16), dp(12));
         root.setBackgroundColor(bg());
+        // Aplica recuo superior generoso (mínimo 44dp ou barra de status + 16dp) para afastar da barra do relógio/bateria
+        applySafeWindowInsets(root, dp(16), dp(44), dp(16), dp(14));
         setContentView(root);
 
-        // Cabeçalho com FrameLayout: mantém a logo centralizada intacta e sobrepõe o ícone de tema no canto superior direito
+        // Cabeçalho com FrameLayout: logo mais abaixo e chave de tema posicionada sem tocar na barra superior
         FrameLayout header = new FrameLayout(this);
+        LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        headerLp.topMargin = dp(6);
+        headerLp.bottomMargin = dp(8);
+
         int logoId = getResources().getIdentifier("logo_em_tudo", "drawable", getPackageName());
         if (logoId != 0) {
             ImageView logo = new ImageView(this);
@@ -439,13 +455,14 @@ public class MainActivity extends Activity {
             FrameLayout.LayoutParams logoParams = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(100));
             logoParams.gravity = Gravity.CENTER;
+            logoParams.topMargin = dp(8);
             header.addView(logo, logoParams);
         }
 
-        // Chave de tema claro/escuro em formato de ícone no topo direito (sem interferir no leiaute)
+        // Chave de alternância claro/escuro posicionada com recuo suave
         TextView themeToggle = new TextView(this);
         themeToggle.setText(dark ? "☀️" : "🌙");
-        themeToggle.setTextSize(18);
+        themeToggle.setTextSize(17);
         themeToggle.setGravity(Gravity.CENTER);
         GradientDrawable toggleBg = new GradientDrawable();
         toggleBg.setShape(GradientDrawable.OVAL);
@@ -460,12 +477,13 @@ public class MainActivity extends Activity {
         });
         FrameLayout.LayoutParams toggleParams = new FrameLayout.LayoutParams(dp(40), dp(40));
         toggleParams.gravity = Gravity.TOP | Gravity.END;
+        toggleParams.topMargin = dp(4);
+        toggleParams.rightMargin = dp(2);
         header.addView(themeToggle, toggleParams);
 
-        root.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(header, headerLp);
 
-        // Caixa de pesquisa em formato de pílula com contorno visível e fonte levemente maior (17sp)
+        // Caixa de pesquisa em formato de pílula
         search = new EditText(this);
         search.setSingleLine(true);
         search.setTextSize(17);
@@ -480,28 +498,22 @@ public class MainActivity extends Activity {
         searchPill.setColor(card());
         searchPill.setStroke(dp(1), accent());
         search.setBackground(searchPill);
-        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(54));
-        searchParams.setMargins(dp(2), dp(8), dp(2), dp(6));
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(52));
+        searchParams.setMargins(dp(2), dp(6), dp(2), dp(10));
         root.addView(search, searchParams);
 
-        // Botão "Adicionar rede" posicionado imediatamente abaixo da caixa de pesquisa
-        Button add = new Button(this);
-        add.setText("Adicionar rede");
-        add.setAllCaps(false);
-        add.setTextSize(16);
-        add.setTypeface(null, Typeface.BOLD);
-        add.setTextColor(fg());
-        GradientDrawable addBg = new GradientDrawable();
-        addBg.setShape(GradientDrawable.RECTANGLE);
-        addBg.setCornerRadius(dp(999));
-        addBg.setColor(card());
-        addBg.setStroke(dp(1), accent());
-        add.setBackground(addBg);
-        add.setPadding(dp(16), dp(10), dp(16), dp(10));
+        // Botão "Adicionar rede" com contorno arredondado suave logo abaixo da pesquisa
+        Button add = createPillButton("Adicionar rede", 16f, false);
+        GradientDrawable addPillBg = new GradientDrawable();
+        addPillBg.setShape(GradientDrawable.RECTANGLE);
+        addPillBg.setCornerRadius(dp(999));
+        addPillBg.setColor(card());
+        addPillBg.setStroke(dp(1), accent());
+        add.setBackground(addPillBg);
         add.setOnClickListener(v -> showAddNetworkChoiceDialog());
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        addParams.setMargins(dp(2), 0, dp(2), dp(8));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        addParams.setMargins(dp(2), 0, dp(2), dp(12));
         root.addView(add, addParams);
 
         listBox = new LinearLayout(this);
@@ -523,7 +535,7 @@ public class MainActivity extends Activity {
             search.setText(currentQuery);
             search.setSelection(currentQuery.length());
         } else {
-            render(""); // Busca começa vazia na abertura
+            render("");
         }
     }
 
@@ -537,11 +549,15 @@ public class MainActivity extends Activity {
         for (Net net : nets) {
             if (!net.ssid.toLowerCase(Locale.ROOT).contains(q)) continue;
             TextView item = text("🔒  " + net.ssid + "  •  " + net.sec, 18, true);
-            item.setBackgroundColor(card());
-            item.setPadding(dp(12), dp(12), dp(12), dp(12));
+            GradientDrawable itemBg = new GradientDrawable();
+            itemBg.setShape(GradientDrawable.RECTANGLE);
+            itemBg.setCornerRadius(dp(14));
+            itemBg.setColor(card());
+            item.setBackground(itemBg);
+            item.setPadding(dp(14), dp(12), dp(14), dp(12));
             item.setOnClickListener(v -> showNetwork(net));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.setMargins(0, dp(4), 0, dp(4));
+            lp.setMargins(dp(2), dp(4), dp(2), dp(4));
             listBox.addView(item, lp);
             count++;
         }
@@ -556,8 +572,12 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
-        box.setPadding(dp(12), dp(12), dp(12), dp(12));
-        box.setBackgroundColor(card());
+        box.setPadding(dp(14), dp(16), dp(14), dp(16));
+        GradientDrawable boxBg = new GradientDrawable();
+        boxBg.setShape(GradientDrawable.RECTANGLE);
+        boxBg.setCornerRadius(dp(18));
+        boxBg.setColor(card());
+        box.setBackground(boxBg);
 
         TextView name = text(net.ssid, 22, true);
         name.setGravity(Gravity.CENTER);
@@ -581,7 +601,10 @@ public class MainActivity extends Activity {
 
         ImageView qr = new ImageView(this);
         qr.setAdjustViewBounds(true);
-        box.addView(qr, new LinearLayout.LayoutParams(-1, dp(220)));
+        LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(-1, dp(220));
+        qrLp.topMargin = dp(6);
+        qrLp.bottomMargin = dp(16);
+        box.addView(qr, qrLp);
         try {
             String type = net.sec.equalsIgnoreCase("nopass") ? "nopass" : net.sec;
             String hiddenPart = net.hidden ? "H:true;" : "";
@@ -596,26 +619,18 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Não foi possível gerar o QR Code.", Toast.LENGTH_SHORT).show();
         }
 
-        // Botões de Ação: Compartilhar, Editar e Excluir
+        // Botões Compartilhar, Editar e Excluir em equivalência total, linha única e contorno arredondado suave
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
 
-        Button share = new Button(this);
-        share.setText("Compartilhar");
-        share.setAllCaps(false);
-        share.setTextSize(15);
+        Button share = createPillButton("Compartilhar", 13.5f, false);
         share.setOnClickListener(v -> shareNetworkPassword(net));
 
-        Button edit = new Button(this);
-        edit.setText("Editar");
-        edit.setAllCaps(false);
-        edit.setTextSize(15);
+        Button edit = createPillButton("Editar", 13.5f, false);
         edit.setOnClickListener(v -> editDialog(net));
 
-        Button delete = new Button(this);
-        delete.setText("Excluir");
-        delete.setAllCaps(false);
-        delete.setTextSize(15);
+        Button delete = createPillButton("Excluir", 13.5f, false);
         delete.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("Excluir rede")
                 .setMessage("Deseja excluir \"" + net.ssid + "\"?")
@@ -626,14 +641,29 @@ public class MainActivity extends Activity {
                     render(search.getText().toString());
                 }).show());
 
-        actions.addView(share, new LinearLayout.LayoutParams(0, -2, 1));
-        actions.addView(edit, new LinearLayout.LayoutParams(0, -2, 1));
-        actions.addView(delete, new LinearLayout.LayoutParams(0, -2, 1));
+        int btnHeight = dp(42);
+        LinearLayout.LayoutParams lpShare = new LinearLayout.LayoutParams(0, btnHeight, 1f);
+        lpShare.rightMargin = dp(6);
+
+        LinearLayout.LayoutParams lpEdit = new LinearLayout.LayoutParams(0, btnHeight, 1f);
+        lpEdit.leftMargin = dp(3);
+        lpEdit.rightMargin = dp(3);
+
+        LinearLayout.LayoutParams lpDelete = new LinearLayout.LayoutParams(0, btnHeight, 1f);
+        lpDelete.leftMargin = dp(6);
+
+        actions.addView(share, lpShare);
+        actions.addView(edit, lpEdit);
+        actions.addView(delete, lpDelete);
+
         box.addView(actions, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         listBox.removeAllViews();
-        listBox.addView(box);
+        LinearLayout.LayoutParams boxLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        boxLp.setMargins(dp(2), dp(2), dp(2), dp(8));
+        listBox.addView(box, boxLp);
     }
 
     private void shareNetworkPassword(Net net) {
