@@ -72,9 +72,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKeyFactory;
@@ -373,7 +375,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Preserva 100% do banco salvo nas atualizações e mescla eventuais redes do redes.json sem sobrescrever senhas editadas
     private void load() {
         nets.clear();
         try {
@@ -738,7 +739,7 @@ public class MainActivity extends Activity {
 
         root.addView(header, headerLp);
 
-        // Caixa de pesquisa em formato de pílula com botão '✕' para limpar tudo
+        // Caixa de pesquisa em formato de pílula com dica "Digite o nome da rede" e botão '✕'
         LinearLayout searchContainer = new LinearLayout(this);
         searchContainer.setOrientation(LinearLayout.HORIZONTAL);
         searchContainer.setGravity(Gravity.CENTER_VERTICAL);
@@ -753,7 +754,7 @@ public class MainActivity extends Activity {
         search = new EditText(this);
         search.setSingleLine(true);
         search.setTextSize(17);
-        search.setHint("Digite o nome da rede para pesquisar");
+        search.setHint("Digite o nome da rede");
         search.setTextColor(fg());
         search.setHintTextColor(muted());
         search.setBackground(null);
@@ -859,11 +860,11 @@ public class MainActivity extends Activity {
 
     private void showHamburgerMenu(View anchor) {
         String[] menuItems = {
-                "Listar todas as redes",
+                "Listar",
                 "Exportar",
                 "Backup",
                 "Alterar senha",
-                "Excluir banco de senhas",
+                "Excluir",
                 "Sobre"
         };
         showThemedOptionListDialog("Menu", menuItems, which -> {
@@ -950,7 +951,7 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(16), dp(20), dp(8));
 
-        TextView title = text("Excluir banco de senhas", 19, true);
+        TextView title = text("Excluir", 19, true);
         title.setPadding(0, 0, 0, dp(6));
         box.addView(title);
 
@@ -976,17 +977,22 @@ public class MainActivity extends Activity {
         trackAndShowDialog(dialog);
     }
 
-    private TextView createTableActionIcon(String symbol, int textColor) {
+    private TextView createTableActionIcon(String symbol, int textColor, boolean activeFill) {
         TextView btn = new TextView(this);
         btn.setText(symbol);
-        btn.setTextSize(14);
+        btn.setTextSize(12.5f);
         btn.setTypeface(null, Typeface.BOLD);
-        btn.setTextColor(textColor);
         btn.setGravity(Gravity.CENTER);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(card());
-        circle.setStroke(dp(1), accent());
+        if (activeFill) {
+            circle.setColor(accent());
+            btn.setTextColor(dark ? Color.rgb(18, 24, 35) : Color.WHITE);
+        } else {
+            circle.setColor(card());
+            circle.setStroke(dp(1), accent());
+            btn.setTextColor(textColor);
+        }
         btn.setBackground(circle);
         return btn;
     }
@@ -994,9 +1000,10 @@ public class MainActivity extends Activity {
     private void showAllNetworksTableDialog() {
         LinearLayout container = new LinearLayout(this);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(dp(12), dp(16), dp(12), dp(8));
+        container.setPadding(dp(10), dp(16), dp(10), dp(8));
 
-        final boolean[] showPasswords = {false}; // Inicia sempre com as senhas ocultas
+        final boolean[] showAllPasswords = {false}; // Olho geral: inicia com todas ocultas
+        final Set<Net> revealedRows = new HashSet<>(); // Olho individual por linha
 
         final TextView title = text("Todas as redes (" + nets.size() + ")", 19, true);
         title.setGravity(Gravity.CENTER);
@@ -1006,7 +1013,7 @@ public class MainActivity extends Activity {
         LinearLayout headerRow = new LinearLayout(this);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(dp(10), dp(6), dp(8), dp(6));
+        headerRow.setPadding(dp(8), dp(6), dp(6), dp(6));
         GradientDrawable headerBg = new GradientDrawable();
         headerBg.setShape(GradientDrawable.RECTANGLE);
         headerBg.setCornerRadius(dp(8));
@@ -1026,21 +1033,20 @@ public class MainActivity extends Activity {
         colPass.setTextColor(accent());
         colPass.setPadding(0, 0, dp(4), 0);
 
-        // Cabeçalho de Ações com o botão do Olho (👁) para exibir/ocultar todas as senhas
+        // Cabeçalho com o Olho Geral (👁) que libera/oculta todas as senhas
         LinearLayout colActBox = new LinearLayout(this);
         colActBox.setOrientation(LinearLayout.HORIZONTAL);
         colActBox.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
 
-        final TextView eyeBtn = createTableActionIcon("👁", accent());
-        eyeBtn.setTextSize(13);
-        eyeBtn.setContentDescription("Exibir ou ocultar todas as senhas");
-        LinearLayout.LayoutParams eyeLp = new LinearLayout.LayoutParams(dp(28), dp(28));
-        colActBox.addView(eyeBtn, eyeLp);
+        final TextView masterEyeBtn = createTableActionIcon("👁", accent(), false);
+        masterEyeBtn.setContentDescription("Exibir ou ocultar todas as senhas");
+        LinearLayout.LayoutParams masterEyeLp = new LinearLayout.LayoutParams(dp(26), dp(26));
+        colActBox.addView(masterEyeBtn, masterEyeLp);
 
-        headerRow.addView(colSsid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.25f));
-        headerRow.addView(colSec, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.55f));
-        headerRow.addView(colPass, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.05f));
-        headerRow.addView(colActBox, new LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT));
+        headerRow.addView(colSsid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f));
+        headerRow.addView(colSec, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.50f));
+        headerRow.addView(colPass, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.95f));
+        headerRow.addView(colActBox, new LinearLayout.LayoutParams(dp(90), ViewGroup.LayoutParams.WRAP_CONTENT));
 
         LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1062,27 +1068,29 @@ public class MainActivity extends Activity {
             rowsBox.removeAllViews();
             title.setText("Todas as redes (" + nets.size() + ")");
 
-            GradientDrawable eyeCircle = new GradientDrawable();
-            eyeCircle.setShape(GradientDrawable.OVAL);
-            if (showPasswords[0]) {
-                eyeCircle.setColor(accent());
-                eyeBtn.setTextColor(dark ? Color.rgb(18, 24, 35) : Color.WHITE);
+            GradientDrawable masterEyeCircle = new GradientDrawable();
+            masterEyeCircle.setShape(GradientDrawable.OVAL);
+            if (showAllPasswords[0]) {
+                masterEyeCircle.setColor(accent());
+                masterEyeBtn.setTextColor(dark ? Color.rgb(18, 24, 35) : Color.WHITE);
             } else {
-                eyeCircle.setColor(card());
-                eyeCircle.setStroke(dp(1), accent());
-                eyeBtn.setTextColor(accent());
+                masterEyeCircle.setColor(card());
+                masterEyeCircle.setStroke(dp(1), accent());
+                masterEyeBtn.setTextColor(accent());
             }
-            eyeBtn.setBackground(eyeCircle);
+            masterEyeBtn.setBackground(masterEyeCircle);
 
             ArrayList<Net> sorted = new ArrayList<>(nets);
             Collections.sort(sorted, (a, b) -> a.ssid.compareToIgnoreCase(b.ssid));
 
             for (int i = 0; i < sorted.size(); i++) {
                 final Net n = sorted.get(i);
+                final boolean isRowRevealed = showAllPasswords[0] || revealedRows.contains(n);
+
                 LinearLayout row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(10), dp(8), dp(8), dp(8));
+                row.setPadding(dp(8), dp(8), dp(6), dp(8));
 
                 GradientDrawable rowBg = new GradientDrawable();
                 rowBg.setShape(GradientDrawable.RECTANGLE);
@@ -1092,14 +1100,14 @@ public class MainActivity extends Activity {
 
                 TextView c1 = new TextView(this);
                 c1.setText(n.ssid);
-                c1.setTextSize(13.5f);
+                c1.setTextSize(13f);
                 c1.setTypeface(null, Typeface.BOLD);
                 c1.setTextColor(fg());
                 c1.setPadding(0, 0, dp(4), 0);
 
                 TextView c2 = new TextView(this);
                 c2.setText(n.sec);
-                c2.setTextSize(12.5f);
+                c2.setTextSize(12f);
                 c2.setTextColor(muted());
                 c2.setPadding(0, 0, dp(4), 0);
 
@@ -1107,38 +1115,53 @@ public class MainActivity extends Activity {
                 String passDisplay;
                 if (n.pass.isEmpty()) {
                     passDisplay = "(sem senha)";
-                } else if (showPasswords[0]) {
+                } else if (isRowRevealed) {
                     passDisplay = n.pass;
                 } else {
                     passDisplay = "••••••••";
                 }
                 c3.setText(passDisplay);
-                c3.setTextSize(12.5f);
-                c3.setTextColor(showPasswords[0] ? fg() : muted());
+                c3.setTextSize(12f);
+                c3.setTextColor(isRowRevealed ? fg() : muted());
                 c3.setPadding(0, 0, dp(4), 0);
 
+                // 3 Ícones de ação na linha: Olho da linha (👁), Lápis (✎) e Excluir (✕)
                 LinearLayout actionsCell = new LinearLayout(this);
                 actionsCell.setOrientation(LinearLayout.HORIZONTAL);
                 actionsCell.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
 
-                TextView editIcon = createTableActionIcon("✎", accent());
+                TextView rowEyeIcon = createTableActionIcon("👁", accent(), revealedRows.contains(n));
+                rowEyeIcon.setContentDescription("Mostrar ou ocultar senha desta rede");
+                rowEyeIcon.setOnClickListener(v -> {
+                    if (revealedRows.contains(n)) {
+                        revealedRows.remove(n);
+                    } else {
+                        revealedRows.add(n);
+                    }
+                    rebuildTableRef[0].run();
+                });
+                LinearLayout.LayoutParams rowEyeLp = new LinearLayout.LayoutParams(dp(26), dp(26));
+                rowEyeLp.rightMargin = dp(4);
+
+                TextView editIcon = createTableActionIcon("✎", accent(), false);
                 editIcon.setContentDescription("Editar rede");
                 editIcon.setOnClickListener(v -> editDialogFromList(n, rebuildTableRef[0]));
-                LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(dp(28), dp(28));
-                editLp.rightMargin = dp(6);
+                LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(dp(26), dp(26));
+                editLp.rightMargin = dp(4);
 
-                TextView delIcon = createTableActionIcon("✕", fg());
+                TextView delIcon = createTableActionIcon("✕", fg(), false);
                 delIcon.setContentDescription("Excluir rede");
                 delIcon.setOnClickListener(v -> confirmDeleteFromList(n, rebuildTableRef[0]));
-                LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(dp(28), dp(28));
+                LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(dp(26), dp(26));
 
+                actionsCell.addView(rowEyeIcon, rowEyeLp);
                 actionsCell.addView(editIcon, editLp);
                 actionsCell.addView(delIcon, delLp);
 
-                row.addView(c1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.25f));
-                row.addView(c2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.55f));
-                row.addView(c3, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.05f));
-                row.addView(actionsCell, new LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT));
+                row.addView(c1, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f));
+                row.addView(c2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.50f));
+                row.addView(c3, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.95f));
+                row.addView(actionsCell, new LinearLayout.LayoutParams(dp(90), ViewGroup.LayoutParams.WRAP_CONTENT));
 
                 row.setOnClickListener(v -> {
                     dialog.dismiss();
@@ -1154,8 +1177,8 @@ public class MainActivity extends Activity {
             scroll.post(() -> scroll.scrollTo(0, savedScrollY));
         };
 
-        eyeBtn.setOnClickListener(v -> {
-            showPasswords[0] = !showPasswords[0];
+        masterEyeBtn.setOnClickListener(v -> {
+            showAllPasswords[0] = !showAllPasswords[0];
             rebuildTableRef[0].run();
         });
 
