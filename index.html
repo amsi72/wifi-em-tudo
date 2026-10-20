@@ -16,8 +16,11 @@
         .scrollbar-none { scrollbar-width: none; -ms-overflow-style: none; }
         .scrollbar-none::-webkit-scrollbar { display: none; }
         .modal-overlay.hidden, .tab-panel.hidden { display: none !important; }
-        .modal-overlay { overflow-y: auto; }
         :focus-visible { outline: 2px solid #1E3A8A; outline-offset: 2px; }
+        body.min-h-screen { min-height: 100vh; }
+        @supports (min-height: 100dvh) {
+            body.min-h-screen { min-height: 100dvh; }
+        }
     </style>
 </head>
 <body class="bg-slate-100 text-slate-900 flex flex-col min-h-screen">
@@ -41,7 +44,8 @@
         </div>
 
         <!-- Navigation Tabs -->
-        <nav role="tablist" aria-label="Abas principais" class="flex bg-white text-slate-600 border-b overflow-x-auto text-xs font-medium scrollbar-none">
+        <nav aria-label="Abas principais" class="bg-white border-b overflow-x-auto scrollbar-none">
+          <div role="tablist" class="flex text-slate-600 text-xs font-medium">
             <button type="button" role="tab" onclick="switchTab('resumo')" id="tab-resumo" aria-selected="true" aria-controls="view-resumo" class="tab-btn active flex-1 py-2.5 px-3 text-center whitespace-nowrap">
                 <i class="fa-solid fa-chart-pie mr-1" aria-hidden="true"></i> Resumo
             </button>
@@ -57,6 +61,7 @@
             <button type="button" role="tab" onclick="switchTab('mensal')" id="tab-mensal" aria-selected="false" aria-controls="view-mensal" class="tab-btn flex-1 py-2.5 px-3 text-center whitespace-nowrap">
                 <i class="fa-solid fa-calendar-days mr-1" aria-hidden="true"></i> Mensal
             </button>
+          </div>
         </nav>
     </header>
 
@@ -281,7 +286,7 @@
                                 <th scope="col" class="p-2.5 text-center">Ações</th>
                             </tr>
                         </thead>
-                        <tbody id="tbody-receber" class="divide-y divide-emerald-100"></tbody>
+                        <tbody id="tbody-receber" class="divide-y divide-slate-100"></tbody>
                         <tfoot id="tfoot-receber" class="bg-emerald-50 text-emerald-950 font-bold border-t"></tfoot>
                     </table>
                 </div>
@@ -316,7 +321,7 @@
                                 <th scope="col" class="p-2.5 text-center">Ações</th>
                             </tr>
                         </thead>
-                        <tbody id="tbody-pagar" class="divide-y divide-rose-100"></tbody>
+                        <tbody id="tbody-pagar" class="divide-y divide-slate-100"></tbody>
                         <tfoot id="tfoot-pagar" class="bg-rose-50 text-rose-950 font-bold border-t"></tfoot>
                     </table>
                 </div>
@@ -353,7 +358,7 @@
 
     <!-- Modal: Novo Lançamento -->
     <div id="modal-lancamento" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-lancamento-title" aria-hidden="true">
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 my-auto">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b pb-3">
                 <h3 id="modal-lancamento-title" class="text-base font-bold text-slate-800">Novo Registro Financeiro</h3>
                 <button type="button" onclick="closeModal('modal-lancamento')" aria-label="Fechar" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i></button>
@@ -441,7 +446,7 @@
 
     <!-- Modal: Novo A Receber -->
     <div id="modal-receber" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-receber-title" aria-hidden="true">
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 my-auto">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b pb-3">
                 <h3 id="modal-receber-title" class="text-base font-bold text-emerald-800">Novo Reembolso A Receber</h3>
                 <button type="button" onclick="closeModal('modal-receber')" aria-label="Fechar" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i></button>
@@ -493,7 +498,7 @@
 
     <!-- Modal: Novo A Pagar -->
     <div id="modal-pagar" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-pagar-title" aria-hidden="true">
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 my-auto">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b pb-3">
                 <h3 id="modal-pagar-title" class="text-base font-bold text-rose-800">Novo Débito A Pagar (Visual)</h3>
                 <button type="button" onclick="closeModal('modal-pagar')" aria-label="Fechar" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i></button>
@@ -545,7 +550,7 @@
 
     <!-- Modal: Sincronização (Exportar / Importar JSON) -->
     <div id="modal-sync" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-sync-title" aria-hidden="true">
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 my-auto">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b pb-3">
                 <h3 id="modal-sync-title" class="text-base font-bold text-slate-800 flex items-center gap-2">
                     <i class="fa-solid fa-cloud text-blue-900" aria-hidden="true"></i> Sincronização do Casal
@@ -747,7 +752,7 @@
             modal.classList.remove('hidden');
             modal.setAttribute('aria-hidden', 'false');
             document.body.style.overflow = 'hidden';
-            const campo = modal.querySelector('input:not([type="hidden"]), select, textarea');
+            const campo = modal.querySelector('input:not([type="hidden"]):not([type="file"]), select, textarea');
             if (campo) setTimeout(() => { try { campo.focus(); } catch (e) {} }, 30);
         }
 
