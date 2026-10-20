@@ -363,7 +363,7 @@
                 <h3 id="modal-lancamento-title" class="text-base font-bold text-slate-800">Novo Registro Financeiro</h3>
                 <button type="button" onclick="closeModal('modal-lancamento')" aria-label="Fechar" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i></button>
             </div>
-            <form id="form-lancamento" onsubmit="saveLancamento(event)" class="space-y-3 text-xs">
+            <form id="form-lancamento" class="space-y-3 text-xs">
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <label for="lanc-data" class="font-bold text-slate-700">Data</label>
@@ -451,7 +451,7 @@
                 <h3 id="modal-receber-title" class="text-base font-bold text-emerald-800">Novo Reembolso A Receber</h3>
                 <button type="button" onclick="closeModal('modal-receber')" aria-label="Fechar" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i></button>
             </div>
-            <form id="form-receber" onsubmit="saveReceber(event)" class="space-y-3 text-xs">
+            <form id="form-receber" class="space-y-3 text-xs">
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <label for="rec-data" class="font-bold text-slate-700">Data</label>
@@ -503,7 +503,7 @@
                 <h3 id="modal-pagar-title" class="text-base font-bold text-rose-800">Novo Débito A Pagar (Visual)</h3>
                 <button type="button" onclick="closeModal('modal-pagar')" aria-label="Fechar" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i></button>
             </div>
-            <form id="form-pagar" onsubmit="savePagar(event)" class="space-y-3 text-xs">
+            <form id="form-pagar" class="space-y-3 text-xs">
                 <div class="grid grid-cols-2 gap-2">
                     <div>
                         <label for="pag-data" class="font-bold text-slate-700">Data</label>
@@ -571,7 +571,7 @@
                         <button type="button" onclick="document.getElementById('importFile').click()" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white py-2 rounded-lg font-bold">
                             <i class="fa-solid fa-upload" aria-hidden="true"></i> Importar Dados
                         </button>
-                        <input type="file" id="importFile" accept=".json,application/json" class="hidden" onchange="importJSON(event)">
+                        <input type="file" id="importFile" accept=".json,application/json" class="hidden">
                     </div>
                 </div>
 
@@ -1322,8 +1322,8 @@
             }
         }
 
-        function importJSON(event) {
-            const input = event.target;
+        function importJSON(e) {
+            const input = e.target;
             const file = input.files && input.files[0];
             if (!file) return;
             const fileReader = new FileReader();
@@ -1353,6 +1353,17 @@
             };
             fileReader.readAsText(file);
         }
+
+        // ===================== Eventos =====================
+        // Ligação explícita dos eventos: evita a global obsoleta 'event' nos atributos inline.
+        const formLancamento = document.getElementById('form-lancamento');
+        const formReceber = document.getElementById('form-receber');
+        const formPagar = document.getElementById('form-pagar');
+        const importFileEl = document.getElementById('importFile');
+        if (formLancamento) formLancamento.addEventListener('submit', saveLancamento);
+        if (formReceber) formReceber.addEventListener('submit', saveReceber);
+        if (formPagar) formPagar.addEventListener('submit', savePagar);
+        if (importFileEl) importFileEl.addEventListener('change', importJSON);
 
         // ===================== Initial Load =====================
         try { localStorage.removeItem(CLOUD_ID_KEY); } catch (e) {}
