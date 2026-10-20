@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Controle Financeiro Casal - Lançamentos, reembolsos, contas fixas e evolução mensal.">
+    <title>Controle Financeiro Casal</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1E3A8A">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+        .tab-btn { border-bottom: 3px solid transparent; }
+        .tab-btn.active { color: #1E3A8A; font-weight: 700; border-bottom: 3px solid #1E3A8A; }
+        .scrollbar-none { scrollbar-width: none; -ms-overflow-style: none; }
+        .scrollbar-none::-webkit-scrollbar { display: none; }
+        .modal-overlay.hidden, .tab-panel.hidden { display: none !important; }
+        .modal-overlay { overflow-y: auto; }
+        :focus-visible { outline: 2px solid #1E3A8A; outline-offset: 2px; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 flex flex-col min-h-screen">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-blue-900 text-white shadow-md sticky top-0 z-50">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <i class="fa-solid fa-wallet text-2xl text-amber-400" aria-hidden="true"></i>
+                <div>
+                    <h1 class="text-base font-bold tracking-wide">Controle Financeiro</h1>
+                    <p class="text-xs text-blue-200">Ismael &amp; Lorelay</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <button type="button" onclick="syncDataModal()" class="bg-blue-800 hover:bg-blue-700 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
+                    <span>Nuvem / Sync</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <nav role="tablist" aria-label="Abas principais" class="flex bg-white text-slate-600 border-b overflow-x-auto text-xs font-medium scrollbar-none">
+            <button type="button" role="tab" onclick="switchTab('resumo')" id="tab-resumo" aria-selected="true" aria-controls="view-resumo" class="tab-btn active flex-1 py-2.5 px-3 text-center whitespace-nowrap">
+                <i class="fa-solid fa-chart-pie mr-1" aria-hidden="true"></i> Resumo
+            </button>
+            <button type="button" role="tab" onclick="switchTab('lancamentos')" id="tab-lancamentos" aria-selected="false" aria-controls="view-lancamentos" class="tab-btn flex-1 py-2.5 px-3 text-center whitespace-nowrap">
+                <i class="fa-solid fa-list-check mr-1" aria-hidden="true"></i> Lançamentos
+            </button>
+            <button type="button" role="tab" onclick="switchTab('receber')" id="tab-receber" aria-selected="false" aria-controls="view-receber" class="tab-btn flex-1 py-2.5 px-3 text-center whitespace-nowrap">
+                <i class="fa-solid fa-hand-holding-dollar mr-1" aria-hidden="true"></i> A Receber
+            </button>
+            <button type="button" role="tab" onclick="switchTab('pagar')" id="tab-pagar" aria-selected="false" aria-controls="view-pagar" class="tab-btn flex-1 py-2.5 px-3 text-center whitespace-nowrap">
+                <i class="fa-solid fa-money-bill-wave mr-1" aria-hidden="true"></i> A Pagar
+            </button>
+            <button type="button" role="tab" onclick="switchTab('mensal')" id="tab-mensal" aria-selected="false" aria-controls="view-mensal" class="tab-btn flex-1 py-2.5 px-3 text-center whitespace-nowrap">
+                <i class="fa-solid fa-calendar-days mr-1" aria-hidden="true"></i> Mensal
+            </button>
+        </nav>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-4xl mx-auto p-4 flex-1 w-full pb-24">
+
+        <!-- ==================== ABA 1: RESUMO ==================== -->
+        <section id="view-resumo" role="tabpanel" aria-labelledby="tab-resumo" class="tab-panel space-y-4">
+            
+            <!-- Cards de KPI Consolidado -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+                    <p class="text-[10px] uppercase font-bold text-slate-500">Receitas &amp; Salários</p>
+                    <p id="kpi-receitas" class="text-base font-extrabold text-blue-900 mt-1">R$ 0,00</p>
+                </div>
+                <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+                    <p class="text-[10px] uppercase font-bold text-slate-500">Reembolsos A Receber</p>
+                    <p id="kpi-reembolsos" class="text-base font-extrabold text-emerald-600 mt-1">R$ 0,00</p>
+                </div>
+                <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+                    <p class="text-[10px] uppercase font-bold text-slate-500">Total Despesas</p>
+                    <p id="kpi-despesas" class="text-base font-extrabold text-rose-600 mt-1">R$ 0,00</p>
+                </div>
+                <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+                    <p class="text-[10px] uppercase font-bold text-slate-500">Saldo Bancário Total</p>
+                    <p id="kpi-saldo-bancos" class="text-base font-extrabold text-indigo-700 mt-1">R$ 0,00</p>
+                </div>
+            </div>
+
+            <!-- Card Saldo Líquido Final -->
+            <div id="card-saldo-liquido-bg" class="bg-gradient-to-r from-blue-900 to-indigo-900 text-white p-4 rounded-xl shadow-sm flex justify-between items-center">
+                <div>
+                    <span class="text-xs uppercase tracking-wider text-blue-200 font-semibold">Saldo Líquido Final Geral</span>
+                    <h2 id="kpi-saldo-liquido" class="text-2xl font-black mt-0.5">R$ 0,00</h2>
+                </div>
+                <div id="kpi-status-badge" class="px-3 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 rounded-full text-xs font-bold">
+                    Superávit
+                </div>
+            </div>
+
+            <!-- 1. CONSOLIDAÇÃO GERAL POR TITULAR -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="bg-slate-800 text-white px-4 py-2.5 flex justify-between items-center">
+                    <h3 class="text-xs font-bold uppercase tracking-wider">1. Consolidação Geral por Titular</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-100 text-slate-600 font-bold border-b">
+                            <tr>
+                                <th scope="col" class="p-2.5">Titular</th>
+                                <th scope="col" class="p-2.5 text-right">Receitas</th>
+                                <th scope="col" class="p-2.5 text-right">Reembolsos</th>
+                                <th scope="col" class="p-2.5 text-right">Despesas</th>
+                                <th scope="col" class="p-2.5 text-right">Saldo Líq.</th>
+                                <th scope="col" class="p-2.5 text-right">Cartões</th>
+                                <th scope="col" class="p-2.5 text-right">Saldo Banco</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-titulares" class="divide-y divide-slate-100">
+                            <!-- Injetado via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 2. ISMAEL: BANCOS E CARTÕES LADO A LADO -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="bg-blue-900 text-white px-4 py-2.5 flex justify-between items-center">
+                    <h3 class="text-xs font-bold uppercase tracking-wider">2. ISMAEL — Bancos &amp; Cartões Lado a Lado</h3>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200 text-xs">
+                    <!-- Contas Bancárias -->
+                    <div class="p-3">
+                        <h4 class="font-bold text-slate-700 mb-2 flex items-center gap-1.5"><i class="fa-solid fa-building-columns text-blue-700" aria-hidden="true"></i> Contas Bancárias (Saldos)</h4>
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 text-slate-500 font-semibold border-b">
+                                <tr>
+                                    <th scope="col" class="py-1 px-1.5">Banco</th>
+                                    <th scope="col" class="py-1 px-1.5 text-right">Entradas</th>
+                                    <th scope="col" class="py-1 px-1.5 text-right">Saídas</th>
+                                    <th scope="col" class="py-1 px-1.5 text-right">Saldo</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-bancos-ismael" class="divide-y divide-slate-100"></tbody>
+                            <tfoot id="tfoot-bancos-ismael" class="bg-slate-100 font-bold border-t"></tfoot>
+                        </table>
+                    </div>
+                    <!-- Cartões de Crédito -->
+                    <div class="p-3">
+                        <h4 class="font-bold text-slate-700 mb-2 flex items-center gap-1.5"><i class="fa-solid fa-credit-card text-rose-600" aria-hidden="true"></i> Cartões de Crédito (Faturas)</h4>
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 text-slate-500 font-semibold border-b">
+                                <tr>
+                                    <th scope="col" class="py-1 px-1.5">Cartão</th>
+                                    <th scope="col" class="py-1 px-1.5 text-right">Gasto / Fatura</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-cartoes-ismael" class="divide-y divide-slate-100"></tbody>
+                            <tfoot id="tfoot-cartoes-ismael" class="bg-slate-100 font-bold border-t"></tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. LORELAY: BANCOS E CARTÕES LADO A LADO -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="bg-teal-800 text-white px-4 py-2.5 flex justify-between items-center">
+                    <h3 class="text-xs font-bold uppercase tracking-wider">3. LORELAY — Bancos &amp; Cartões Lado a Lado</h3>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200 text-xs">
+                    <!-- Contas Bancárias -->
+                    <div class="p-3">
+                        <h4 class="font-bold text-slate-700 mb-2 flex items-center gap-1.5"><i class="fa-solid fa-building-columns text-teal-700" aria-hidden="true"></i> Contas Bancárias (BB &amp; CEF)</h4>
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 text-slate-500 font-semibold border-b">
+                                <tr>
+                                    <th scope="col" class="py-1 px-1.5">Banco</th>
+                                    <th scope="col" class="py-1 px-1.5 text-right">Entradas</th>
+                                    <th scope="col" class="py-1 px-1.5 text-right">Saídas</th>
+                                    <th scope="col" class="py-1 px-1.5 text-right">Saldo</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-bancos-lorelay" class="divide-y divide-slate-100"></tbody>
+                            <tfoot id="tfoot-bancos-lorelay" class="bg-slate-100 font-bold border-t"></tfoot>
+                        </table>
+                    </div>
+                    <!-- Cartões de Crédito -->
+                    <div class="p-3">
+                        <h4 class="font-bold text-slate-700 mb-2 flex items-center gap-1.5"><i class="fa-solid fa-credit-card text-rose-600" aria-hidden="true"></i> Cartões de Crédito</h4>
+                        <table class="w-full text-left">
+                            <thead class="bg-slate-50 text-slate-500 font-semibold border-b">
+                                <tr>
+                                    <th scope="col" class="py-1 px-1.5">Cartão</th>
+                                    <th scope="col" class="py-1 px-1.5 text-right">Gasto / Fatura</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody-cartoes-lorelay" class="divide-y divide-slate-100"></tbody>
+                            <tfoot id="tfoot-cartoes-lorelay" class="bg-slate-100 font-bold border-t"></tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. DESPESAS FIXAS DA CASA -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="bg-slate-800 text-white px-4 py-2.5 flex justify-between items-center">
+                    <h3 class="text-xs font-bold uppercase tracking-wider">4. Despesas Fixas da Casa</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-100 text-slate-600 font-bold border-b">
+                            <tr>
+                                <th scope="col" class="p-2.5">Concessionária / Item</th>
+                                <th scope="col" class="p-2.5 text-right">Total Pago (R$)</th>
+                                <th scope="col" class="p-2.5">Finalidade</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-despesas-fixas" class="divide-y divide-slate-100"></tbody>
+                        <tfoot id="tfoot-despesas-fixas" class="bg-slate-100 font-bold border-t"></tfoot>
+                    </table>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- ==================== ABA 2: LANÇAMENTOS ==================== -->
+        <section id="view-lancamentos" role="tabpanel" aria-labelledby="tab-lancamentos" class="tab-panel hidden space-y-4">
+            <div class="flex justify-between items-center">
+                <h2 class="text-sm font-bold uppercase tracking-wider text-slate-800">Lançamentos Financeiros</h2>
+                <button type="button" onclick="openLancamentoModal()" class="bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i> Novo Lançamento
+                </button>
+            </div>
+
+            <!-- Tabela de Lançamentos -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-800 text-white font-semibold">
+                            <tr>
+                                <th scope="col" class="p-2.5">Data</th>
+                                <th scope="col" class="p-2.5">Tipo</th>
+                                <th scope="col" class="p-2.5">Responsável</th>
+                                <th scope="col" class="p-2.5">Descrição</th>
+                                <th scope="col" class="p-2.5">Forma</th>
+                                <th scope="col" class="p-2.5">Banco / Cartão</th>
+                                <th scope="col" class="p-2.5 text-right">Valor</th>
+                                <th scope="col" class="p-2.5 text-center">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-lancamentos" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== ABA 3: A RECEBER ==================== -->
+        <section id="view-receber" role="tabpanel" aria-labelledby="tab-receber" class="tab-panel hidden space-y-4">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h2 class="text-sm font-bold uppercase tracking-wider text-emerald-800">Reembolsos: A Receber (Créditos)</h2>
+                    <p class="text-[11px] text-slate-500">Incorporado automaticamente ao Saldo Positivo e Banco Recebedor.</p>
+                </div>
+                <button type="button" onclick="openReceberModal()" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i> Novo Reembolso
+                </button>
+            </div>
+
+            <!-- Tabela A Receber -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-emerald-800 text-white font-semibold">
+                            <tr>
+                                <th scope="col" class="p-2.5">Data</th>
+                                <th scope="col" class="p-2.5">Parcela</th>
+                                <th scope="col" class="p-2.5">Nome</th>
+                                <th scope="col" class="p-2.5 text-right">Valor Pago</th>
+                                <th scope="col" class="p-2.5">Banco Recebedor</th>
+                                <th scope="col" class="p-2.5 text-right">Restante</th>
+                                <th scope="col" class="p-2.5 text-right">Total</th>
+                                <th scope="col" class="p-2.5 text-center">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-receber" class="divide-y divide-emerald-100"></tbody>
+                        <tfoot id="tfoot-receber" class="bg-emerald-50 text-emerald-950 font-bold border-t"></tfoot>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== ABA 4: A PAGAR ==================== -->
+        <section id="view-pagar" role="tabpanel" aria-labelledby="tab-pagar" class="tab-panel hidden space-y-4">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h2 class="text-sm font-bold uppercase tracking-wider text-rose-800">Débitos com Terceiros: A Pagar</h2>
+                    <p class="text-[11px] text-slate-500">Controle visual de dívidas com terceiros (não afeta o saldo total).</p>
+                </div>
+                <button type="button" onclick="openPagarModal()" class="bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i> Novo Débito
+                </button>
+            </div>
+
+            <!-- Tabela A Pagar -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-rose-800 text-white font-semibold">
+                            <tr>
+                                <th scope="col" class="p-2.5">Data</th>
+                                <th scope="col" class="p-2.5">Parcela</th>
+                                <th scope="col" class="p-2.5">Credor / Nome</th>
+                                <th scope="col" class="p-2.5 text-right">Valor Pago</th>
+                                <th scope="col" class="p-2.5">Forma / Banco</th>
+                                <th scope="col" class="p-2.5 text-right">Restante</th>
+                                <th scope="col" class="p-2.5 text-right">Total</th>
+                                <th scope="col" class="p-2.5 text-center">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-pagar" class="divide-y divide-rose-100"></tbody>
+                        <tfoot id="tfoot-pagar" class="bg-rose-50 text-rose-950 font-bold border-t"></tfoot>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== ABA 5: MENSAL ==================== -->
+        <section id="view-mensal" role="tabpanel" aria-labelledby="tab-mensal" class="tab-panel hidden space-y-4">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-800">Evolução Mensal (2026)</h2>
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-slate-800 text-white font-semibold">
+                            <tr>
+                                <th scope="col" class="p-2.5">Mês</th>
+                                <th scope="col" class="p-2.5 text-right">Receitas</th>
+                                <th scope="col" class="p-2.5 text-right">Reembolsos</th>
+                                <th scope="col" class="p-2.5 text-right">Despesas</th>
+                                <th scope="col" class="p-2.5 text-right">Saldo Líq.</th>
+                                <th scope="col" class="p-2.5 text-right">Ismael</th>
+                                <th scope="col" class="p-2.5 text-right">Lorelay</th>
+                                <th scope="col" class="p-2.5 text-right">Cartões</th>
+                                <th scope="col" class="p-2.5 text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-mensal" class="divide-y divide-slate-100"></tbody>
+                        <tfoot id="tfoot-mensal" class="bg-slate-100 font-bold border-t"></tfoot>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Modal: Novo Lançamento -->
+    <div id="modal-lancamento" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-lancamento-title" aria-hidden="true">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 my-auto">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 id="modal-lancamento-title" class="text-base font-bold text-slate-800">Novo Registro Financeiro</h3>
+                <button type="button" onclick="closeModal('modal-lancamento')" aria-label="Fechar" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i></button>
+            </div>
+            <form id="form-lancamento" onsubmit="saveLancamento(event)" class="space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label for="lanc-data" class="font-bold text-slate-700">Data</label>
+                        <input type="date" id="lanc-data" required class="w-full mt-1 p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label for="lanc-tipo" class="font-bold text-slate-700">Tipo</label>
+                        <select id="lanc-tipo" required class="w-full mt-1 p-2 border rounded-lg">
+                            <option value="Despesa">Despesa</option>
+                            <option value="Receita">Receita</option>
+                            <option value="Salário">Salário</option>
+                            <option value="Reembolso">Reembolso</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label for="lanc-resp" class="font-bold text-slate-700">Responsável</label>
+                        <select id="lanc-resp" required class="w-full mt-1 p-2 border rounded-lg">
+                            <option value="ISMAEL">ISMAEL</option>
+                            <option value="LORELAY">LORELAY</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="lanc-valor" class="font-bold text-slate-700">Valor (R$)</label>
+                        <input type="number" step="0.01" min="0" inputmode="decimal" id="lanc-valor" required placeholder="0.00" class="w-full mt-1 p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div>
+                    <label for="lanc-desc" class="font-bold text-slate-700">Descrição</label>
+                    <input type="text" id="lanc-desc" maxlength="300" required placeholder="Ex: Saldo em Conta, Mercado, Fatura, Vivo..." class="w-full mt-1 p-2 border rounded-lg">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label for="lanc-forma" class="font-bold text-slate-700">Forma de Pagamento</label>
+                        <select id="lanc-forma" required class="w-full mt-1 p-2 border rounded-lg">
+                            <option value="Pix">Pix</option>
+                            <option value="Cartão de Crédito">Cartão de Crédito</option>
+                            <option value="Boleto">Boleto</option>
+                            <option value="Transferência">Transferência</option>
+                            <option value="Cartão de Débito">Cartão de Débito</option>
+                            <option value="Débito Automático">Débito Automático</option>
+                            <option value="Dinheiro">Dinheiro</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="lanc-banco" class="font-bold text-slate-700">Banco (Débito/Crédito)</label>
+                        <select id="lanc-banco" class="w-full mt-1 p-2 border rounded-lg">
+                            <option value="">Nenhum (usar Cartão)</option>
+                            <option value="Itaú">Itaú</option>
+                            <option value="Nu Bank">Nu Bank</option>
+                            <option value="Porto Seguro">Porto Seguro</option>
+                            <option value="Bipa">Bipa</option>
+                            <option value="AstroPay">AstroPay</option>
+                            <option value="Mercado Pago">Mercado Pago</option>
+                            <option value="99 Pay">99 Pay</option>
+                            <option value="BB">BB (Banco do Brasil)</option>
+                            <option value="CEF">CEF (Caixa)</option>
+                            <option value="Outros">Outros</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label for="lanc-cartao" class="font-bold text-slate-700">Cartão de Crédito (Se houver)</label>
+                    <select id="lanc-cartao" class="w-full mt-1 p-2 border rounded-lg">
+                        <option value="">Nenhum</option>
+                        <option value="Nu Bank">Nu Bank</option>
+                        <option value="Mercado Pago">Mercado Pago</option>
+                        <option value="Amazon">Amazon</option>
+                        <option value="Porto Seguro">Porto Seguro</option>
+                        <option value="Bybit">Bybit</option>
+                        <option value="Bipa">Bipa</option>
+                        <option value="Outros">Outros</option>
+                    </select>
+                </div>
+                <button type="submit" class="w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-2.5 rounded-xl transition mt-2">Salvar Lançamento</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Novo A Receber -->
+    <div id="modal-receber" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-receber-title" aria-hidden="true">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 my-auto">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 id="modal-receber-title" class="text-base font-bold text-emerald-800">Novo Reembolso A Receber</h3>
+                <button type="button" onclick="closeModal('modal-receber')" aria-label="Fechar" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i></button>
+            </div>
+            <form id="form-receber" onsubmit="saveReceber(event)" class="space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label for="rec-data" class="font-bold text-slate-700">Data</label>
+                        <input type="date" id="rec-data" required class="w-full mt-1 p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label for="rec-parcela" class="font-bold text-slate-700">Parcela (Manual)</label>
+                        <input type="text" id="rec-parcela" maxlength="40" required placeholder="Ex: 1x, 2/5..." class="w-full mt-1 p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div>
+                    <label for="rec-nome" class="font-bold text-slate-700">Nome da Pessoa / Terceiro</label>
+                    <input type="text" id="rec-nome" maxlength="120" required placeholder="Ex: Neriana, Carlos..." class="w-full mt-1 p-2 border rounded-lg">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label for="rec-valor" class="font-bold text-slate-700">Valor Pago / Recebido (R$)</label>
+                        <input type="number" step="0.01" min="0" inputmode="decimal" id="rec-valor" required placeholder="0.00" class="w-full mt-1 p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label for="rec-total" class="font-bold text-slate-700">Valor Total (R$)</label>
+                        <input type="number" step="0.01" min="0" inputmode="decimal" id="rec-total" required placeholder="0.00" class="w-full mt-1 p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div>
+                    <label for="rec-banco" class="font-bold text-slate-700">Banco Recebedor (Entra no Saldo)</label>
+                    <select id="rec-banco" required class="w-full mt-1 p-2 border rounded-lg">
+                        <option value="Nu Bank">Nu Bank</option>
+                        <option value="Itaú">Itaú</option>
+                        <option value="Mercado Pago">Mercado Pago</option>
+                        <option value="Porto Seguro">Porto Seguro</option>
+                        <option value="AstroPay">AstroPay</option>
+                        <option value="Bipa">Bipa</option>
+                        <option value="99 Pay">99 Pay</option>
+                        <option value="BB">BB (Lorelay)</option>
+                        <option value="CEF">CEF (Lorelay)</option>
+                        <option value="Outros">Outros</option>
+                    </select>
+                </div>
+                <button type="submit" class="w-full bg-emerald-800 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl transition mt-2">Salvar A Receber</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Novo A Pagar -->
+    <div id="modal-pagar" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-pagar-title" aria-hidden="true">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 my-auto">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 id="modal-pagar-title" class="text-base font-bold text-rose-800">Novo Débito A Pagar (Visual)</h3>
+                <button type="button" onclick="closeModal('modal-pagar')" aria-label="Fechar" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i></button>
+            </div>
+            <form id="form-pagar" onsubmit="savePagar(event)" class="space-y-3 text-xs">
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label for="pag-data" class="font-bold text-slate-700">Data</label>
+                        <input type="date" id="pag-data" required class="w-full mt-1 p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label for="pag-parcela" class="font-bold text-slate-700">Parcela (Manual)</label>
+                        <input type="text" id="pag-parcela" maxlength="40" required placeholder="Ex: 1x, 3/10..." class="w-full mt-1 p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div>
+                    <label for="pag-nome" class="font-bold text-slate-700">Credor / Nome</label>
+                    <input type="text" id="pag-nome" maxlength="120" required placeholder="A quem devo..." class="w-full mt-1 p-2 border rounded-lg">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label for="pag-valor" class="font-bold text-slate-700">Valor Já Pago (R$)</label>
+                        <input type="number" step="0.01" min="0" inputmode="decimal" id="pag-valor" required placeholder="0.00" class="w-full mt-1 p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label for="pag-total" class="font-bold text-slate-700">Valor Total (R$)</label>
+                        <input type="number" step="0.01" min="0" inputmode="decimal" id="pag-total" required placeholder="0.00" class="w-full mt-1 p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div>
+                    <label for="pag-banco" class="font-bold text-slate-700">Forma de Pagamento / Banco Origem</label>
+                    <select id="pag-banco" required class="w-full mt-1 p-2 border rounded-lg">
+                        <option value="Nu Bank">Nu Bank</option>
+                        <option value="Itaú">Itaú</option>
+                        <option value="Mercado Pago">Mercado Pago</option>
+                        <option value="Porto Seguro">Porto Seguro</option>
+                        <option value="AstroPay">AstroPay</option>
+                        <option value="Bipa">Bipa</option>
+                        <option value="99 Pay">99 Pay</option>
+                        <option value="BB">BB</option>
+                        <option value="CEF">CEF</option>
+                        <option value="Outros">Outros</option>
+                    </select>
+                </div>
+                <button type="submit" class="w-full bg-rose-800 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl transition mt-2">Salvar A Pagar</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Sincronização (Exportar / Importar JSON) -->
+    <div id="modal-sync" class="modal-overlay fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-sync-title" aria-hidden="true">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4 my-auto">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 id="modal-sync-title" class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-cloud text-blue-900" aria-hidden="true"></i> Sincronização do Casal
+                </h3>
+                <button type="button" onclick="closeModal('modal-sync')" aria-label="Fechar" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg" aria-hidden="true"></i></button>
+            </div>
+            <div class="space-y-3 text-xs">
+                <p class="text-slate-600 leading-relaxed">
+                    Para levar os dados entre celulares diferentes sem servidor complexo, você pode:
+                </p>
+
+                <div class="bg-blue-50 border border-blue-200 p-3 rounded-xl space-y-2">
+                    <p class="font-bold text-blue-900 flex items-center gap-1.5"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Opção 1: Google Drive / OneDrive (Backup &amp; Restore)</p>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="exportJSON()" class="flex-1 bg-blue-900 hover:bg-blue-800 text-white py-2 rounded-lg font-bold">
+                            <i class="fa-solid fa-download" aria-hidden="true"></i> Exportar Dados
+                        </button>
+                        <button type="button" onclick="document.getElementById('importFile').click()" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white py-2 rounded-lg font-bold">
+                            <i class="fa-solid fa-upload" aria-hidden="true"></i> Importar Dados
+                        </button>
+                        <input type="file" id="importFile" accept=".json,application/json" class="hidden" onchange="importJSON(event)">
+                    </div>
+                </div>
+
+                <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-xl space-y-2">
+                    <p class="font-bold text-emerald-900 flex items-center gap-1.5"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i> Opção 2: Nuvem Compartilhada (Firebase / Supabase)</p>
+                    <p class="text-[11px] text-emerald-800">Ainda não disponível nesta versão: a sincronização automática em nuvem não está implementada. Use a exportação e a importação do arquivo JSON (Opção 1) para levar os dados entre aparelhos.</p>
+                    <button type="button" disabled class="w-full bg-emerald-800/50 text-white font-bold py-2 rounded-lg cursor-not-allowed opacity-70">
+                        Em breve — use a Opção 1
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Engine JS -->
+    <script>
+        // Initial Data Model (From the Excel Sheet)
+        const initialData = {
+            lancamentos: [
+                { id: 1, data: "2026-08-26", tipo: "Despesa", resp: "ISMAEL", desc: "Vivo Fibra + Móvel", forma: "Cartão de Crédito", banco: "", cartao: "Nu Bank", valor: 100.00 },
+                { id: 2, data: "2026-08-23", tipo: "Despesa", resp: "ISMAEL", desc: "VGBL Previdência", forma: "Boleto", banco: "Nu Bank", cartao: "", valor: 332.64 },
+                { id: 3, data: "2026-08-19", tipo: "Receita", resp: "ISMAEL", desc: "Saldo em Conta Mercado Pago", forma: "Pix", banco: "Mercado Pago", cartao: "", valor: 1951.69 },
+                { id: 4, data: "2026-08-24", tipo: "Despesa", resp: "ISMAEL", desc: "Fatura MeLi", forma: "Cartão de Crédito", banco: "", cartao: "Mercado Pago", valor: 1975.82 },
+                { id: 5, data: "2026-08-19", tipo: "Receita", resp: "ISMAEL", desc: "Saldo em Conta Nu Bank", forma: "Pix", banco: "Nu Bank", cartao: "", valor: 437.00 },
+                { id: 6, data: "2026-08-25", tipo: "Despesa", resp: "ISMAEL", desc: "Fatura Nu Bank", forma: "Cartão de Crédito", banco: "", cartao: "Nu Bank", valor: 3154.30 },
+                { id: 7, data: "2026-08-19", tipo: "Receita", resp: "ISMAEL", desc: "Saldo em Conta AstroPay", forma: "Pix", banco: "AstroPay", cartao: "", valor: 301.72 },
+                { id: 8, data: "2026-08-19", tipo: "Receita", resp: "ISMAEL", desc: "Saldo em Conta Porto Seguro", forma: "Pix", banco: "Porto Seguro", cartao: "", valor: 3.33 },
+                { id: 9, data: "2026-08-26", tipo: "Despesa", resp: "ISMAEL", desc: "Fatura Cartão Porto", forma: "Cartão de Crédito", banco: "", cartao: "Porto Seguro", valor: 210.72 },
+                { id: 10, data: "2026-08-26", tipo: "Despesa", resp: "ISMAEL", desc: "Fatura Cartão Amazon", forma: "Cartão de Crédito", banco: "", cartao: "Amazon", valor: 240.25 },
+                { id: 11, data: "2026-08-26", tipo: "Salário", resp: "ISMAEL", desc: "Salário Ismael", forma: "Transferência", banco: "Nu Bank", cartao: "", valor: 1200.00 },
+                { id: 12, data: "2026-08-19", tipo: "Receita", resp: "LORELAY", desc: "Saldo em Conta CEF", forma: "Pix", banco: "CEF", cartao: "", valor: 1529.80 },
+                { id: 13, data: "2026-08-20", tipo: "Receita", resp: "ISMAEL", desc: "Saldo em Conta Itaú", forma: "Pix", banco: "Itaú", cartao: "", valor: 86.54 }
+            ],
+            receber: [
+                { id: 1, data: "2026-08-24", parcela: "1x", nome: "Neriana", valor: 1030.00, banco: "CEF", total: 1030.00 },
+                { id: 2, data: "2026-08-26", parcela: "1x", nome: "Carlos Cruz", valor: 400.00, banco: "Nu Bank", total: 400.00 }
+            ],
+            pagar: []
+        };
+
+        // ===================== Domínio / Regras =====================
+        const STORAGE_KEY = 'financeiro_app_data';
+        const CLOUD_ID_KEY = 'financeiro_cloud_id';
+        const BANCOS_ISMAEL = ['Itaú', 'Nu Bank', 'Porto Seguro', 'Bipa', 'AstroPay', 'Mercado Pago', '99 Pay', 'Outros'];
+        const BANCOS_LORELAY = ['BB', 'CEF', 'Outros'];
+        const CARTOES = ['Nu Bank', 'Mercado Pago', 'Amazon', 'Porto Seguro', 'Bybit', 'Bipa', 'Outros'];
+        const CARTOES_EXCLUIDOS_LORELAY = ['Porto Seguro'];
+        // Titular dono de cada banco: garante que um reembolso seja creditado UMA única vez
+        // (sem isso, bancos em comum entre as listas - como "Outros" - eram contados em dobro).
+        const DONO_BANCO = {
+            'Itaú': 'ISMAEL', 'Nu Bank': 'ISMAEL', 'Porto Seguro': 'ISMAEL', 'Bipa': 'ISMAEL',
+            'AstroPay': 'ISMAEL', 'Mercado Pago': 'ISMAEL', '99 Pay': 'ISMAEL', 'Outros': 'ISMAEL',
+            'BB': 'LORELAY', 'CEF': 'LORELAY'
+        };
+        const TOTAL_BANCOS = { ISMAEL: BANCOS_ISMAEL, LORELAY: BANCOS_LORELAY };
+
+        // ===================== Utilitários =====================
+        // Escapa texto vindo do usuário/importação antes de injetar no HTML (evita XSS).
+        const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+        const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+        const clone = (o) => JSON.parse(JSON.stringify(o));
+        const fmt = (v) => num(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const donoBanco = (banco) => DONO_BANCO[banco] || 'ISMAEL';
+        const listaBancos = (resp) => TOTAL_BANCOS[resp] || [];
+
+        let seqId = 0;
+        const novoId = () => {
+            seqId += 1;
+            return Date.now() + seqId;
+        };
+
+        // ===================== Carga / Validação de Dados =====================
+        // Normaliza qualquer estrutura vinda do localStorage ou de um arquivo importado.
+        function sanitizeData(raw) {
+            const arr = (v) => Array.isArray(v) ? v : [];
+            const texto = (v, max) => String(v == null ? '' : v).slice(0, max);
+            const usados = new Set();
+            const unico = (v) => {
+                let id = texto(v, 40);
+                if (!id) id = String(novoId());
+                while (usados.has(id)) id = id + '_';
+                usados.add(id);
+                return id;
+            };
+            return {
+                lancamentos: arr(raw.lancamentos).filter(o => o && typeof o === 'object').map(o => ({
+                    id: unico(o.id),
+                    data: texto(o.data, 10),
+                    tipo: texto(o.tipo, 20),
+                    resp: texto(o.resp, 20),
+                    desc: texto(o.desc, 300),
+                    forma: texto(o.forma, 60),
+                    banco: texto(o.banco, 60),
+                    cartao: texto(o.cartao, 60),
+                    valor: num(o.valor)
+                })),
+                receber: arr(raw.receber).filter(o => o && typeof o === 'object').map(o => ({
+                    id: unico(o.id),
+                    data: texto(o.data, 10),
+                    parcela: texto(o.parcela, 40),
+                    nome: texto(o.nome, 120),
+                    valor: num(o.valor),
+                    banco: texto(o.banco, 60),
+                    total: num(o.total)
+                })),
+                pagar: arr(raw.pagar).filter(o => o && typeof o === 'object').map(o => ({
+                    id: unico(o.id),
+                    data: texto(o.data, 10),
+                    parcela: texto(o.parcela, 40),
+                    nome: texto(o.nome, 120),
+                    valor: num(o.valor),
+                    banco: texto(o.banco, 60),
+                    total: num(o.total)
+                }))
+            };
+        }
+
+        // Lê o localStorage de forma defensiva: dado corrompido não pode derrubar o app.
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return clone(initialData);
+                const parsed = JSON.parse(raw);
+                if (!parsed || typeof parsed !== 'object' ||
+                    (!Array.isArray(parsed.lancamentos) && !Array.isArray(parsed.receber) && !Array.isArray(parsed.pagar))) {
+                    return clone(initialData);
+                }
+                return sanitizeData(parsed);
+            } catch (e) {
+                console.warn('Dados locais inválidos; usando os dados iniciais.', e);
+                return clone(initialData);
+            }
+        }
+
+        let appData = loadData();
+
+        function persist() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            } catch (e) {
+                alert('Não foi possível salvar os dados neste navegador (armazenamento cheio ou bloqueado).');
+            }
+            renderAll();
+        }
+
+        // ===================== Navegação =====================
+        function switchTab(tabId) {
+            ['resumo', 'lancamentos', 'receber', 'pagar', 'mensal'].forEach(t => {
+                const view = document.getElementById(`view-${t}`);
+                const tab = document.getElementById(`tab-${t}`);
+                if (view) view.classList.add('hidden');
+                if (tab) {
+                    tab.classList.remove('active');
+                    tab.setAttribute('aria-selected', 'false');
+                }
+            });
+            const target = document.getElementById(`view-${tabId}`);
+            const tab = document.getElementById(`tab-${tabId}`);
+            if (!target || !tab) return;
+            target.classList.remove('hidden');
+            tab.classList.add('active');
+            tab.setAttribute('aria-selected', 'true');
+        }
+
+        // ===================== Modais =====================
+        let ultimoFoco = null;
+
+        function algumModalAberto() {
+            return document.querySelector('.modal-overlay:not(.hidden)') !== null;
+        }
+
+        function openModal(id) {
+            const modal = document.getElementById(id);
+            if (!modal) return;
+            ultimoFoco = document.activeElement;
+            modal.classList.remove('hidden');
+            modal.setAttribute('aria-hidden', 'false');
+            document.body.style.overflow = 'hidden';
+            const campo = modal.querySelector('input:not([type="hidden"]), select, textarea');
+            if (campo) setTimeout(() => { try { campo.focus(); } catch (e) {} }, 30);
+        }
+
+        function closeModal(id) {
+            const modal = document.getElementById(id);
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.setAttribute('aria-hidden', 'true');
+            if (!algumModalAberto()) document.body.style.overflow = '';
+            if (ultimoFoco && typeof ultimoFoco.focus === 'function') {
+                try { ultimoFoco.focus(); } catch (e) {}
+            }
+        }
+
+        function openLancamentoModal() { openModal('modal-lancamento'); }
+        function openReceberModal() { openModal('modal-receber'); }
+        function openPagarModal() { openModal('modal-pagar'); }
+        function syncDataModal() { openModal('modal-sync'); }
+
+        // Escape fecha o modal aberto; clique no fundo (overlay) também fecha.
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const aberto = document.querySelector('.modal-overlay:not(.hidden)');
+                if (aberto) closeModal(aberto.id);
+            }
+        });
+        document.querySelectorAll('.modal-overlay').forEach(modal => {
+            modal.addEventListener('mousedown', (e) => {
+                if (e.target === modal) closeModal(modal.id);
+            });
+        });
+
+        // ===================== Render Functions =====================
+        function renderAll() {
+            renderKPIs();
+            renderTitulares();
+            renderBancosCartoes();
+            renderDespesasFixas();
+            renderLancamentosTable();
+            renderReceberTable();
+            renderPagarTable();
+            renderMensalTable();
+        }
+
+        // Reembolsos (A Receber + lançamentos do tipo Reembolso) que pertencem a um titular.
+        function reembolsosDe(titular) {
+            const receb = appData.receber
+                .filter(r => donoBanco(r.banco) === titular)
+                .reduce((a, b) => a + num(b.valor), 0);
+            const lanc = appData.lancamentos
+                .filter(l => l.resp === titular && l.tipo === 'Reembolso')
+                .reduce((a, b) => a + num(b.valor), 0);
+            return receb + lanc;
+        }
+
+        // 1. KPIs
+        function renderKPIs() {
+            let recSal = appData.lancamentos.filter(l => l.tipo === 'Receita' || l.tipo === 'Salário').reduce((a, b) => a + num(b.valor), 0);
+            let reembRec = reembolsosDe('ISMAEL') + reembolsosDe('LORELAY');
+            let despesas = appData.lancamentos.filter(l => l.tipo === 'Despesa').reduce((a, b) => a + num(b.valor), 0);
+            let saldoLiq = (recSal + reembRec) - despesas;
+
+            // Bank Balances Ismael + Lorelay
+            let ismBancos = calculateBankBalances('ISMAEL');
+            let lorBancos = calculateBankBalances('LORELAY');
+            let totalSaldoBancos = ismBancos.totalSaldo + lorBancos.totalSaldo;
+
+            document.getElementById('kpi-receitas').innerText = fmt(recSal);
+            document.getElementById('kpi-reembolsos').innerText = fmt(reembRec);
+            document.getElementById('kpi-despesas').innerText = fmt(despesas);
+            document.getElementById('kpi-saldo-bancos').innerText = fmt(totalSaldoBancos);
+            document.getElementById('kpi-saldo-liquido').innerText = fmt(saldoLiq);
+
+            let statusBadge = document.getElementById('kpi-status-badge');
+            if (saldoLiq >= 0) {
+                statusBadge.innerText = 'Superávit';
+                statusBadge.className = 'px-3 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 rounded-full text-xs font-bold';
+            } else {
+                statusBadge.innerText = 'Déficit';
+                statusBadge.className = 'px-3 py-1 bg-rose-500/20 text-rose-300 border border-rose-400/30 rounded-full text-xs font-bold';
+            }
+        }
+
+        function calculateBankBalances(resp) {
+            let totalEntradas = 0, totalSaidas = 0, totalSaldo = 0;
+            let rows = [];
+
+            listaBancos(resp).forEach(banco => {
+                // Entradas: Receita/Salário/Reembolso no banco + A Receber creditado nesse banco.
+                // O reembolso só entra para o titular DONO do banco (evita contagem duplicada).
+                let ent = appData.lancamentos
+                    .filter(l => l.resp === resp && l.banco === banco && (l.tipo === 'Receita' || l.tipo === 'Salário' || l.tipo === 'Reembolso'))
+                    .reduce((a, b) => a + num(b.valor), 0);
+                if (donoBanco(banco) === resp) {
+                    ent += appData.receber.filter(r => r.banco === banco).reduce((a, b) => a + num(b.valor), 0);
+                }
+
+                // Saídas: Despesas pagas daquele banco
+                let sai = appData.lancamentos
+                    .filter(l => l.resp === resp && l.banco === banco && l.tipo === 'Despesa')
+                    .reduce((a, b) => a + num(b.valor), 0);
+
+                let saldo = ent - sai;
+                totalEntradas += ent;
+                totalSaidas += sai;
+                totalSaldo += saldo;
+                rows.push({ banco, ent, sai, saldo });
+            });
+
+            return { rows, totalEntradas, totalSaidas, totalSaldo };
+        }
+
+        function calculateCards(resp) {
+            let total = 0;
+            let rows = [];
+            CARTOES.forEach(cartao => {
+                if (resp === 'LORELAY' && CARTOES_EXCLUIDOS_LORELAY.includes(cartao)) return; // Lorelay não tem Porto Seguro
+                // Somente Despesas representam gasto/fatura de cartão.
+                let gasto = appData.lancamentos
+                    .filter(l => l.resp === resp && l.cartao === cartao && l.tipo === 'Despesa')
+                    .reduce((a, b) => a + num(b.valor), 0);
+                total += gasto;
+                rows.push({ cartao, gasto });
+            });
+            return { rows, total };
+        }
+
+        // Render Tables
+        function renderTitulares() {
+            let ismRec = appData.lancamentos.filter(l => l.resp === 'ISMAEL' && (l.tipo === 'Receita' || l.tipo === 'Salário')).reduce((a, b) => a + num(b.valor), 0);
+            let ismReemb = reembolsosDe('ISMAEL');
+            let ismDesp = appData.lancamentos.filter(l => l.resp === 'ISMAEL' && l.tipo === 'Despesa').reduce((a, b) => a + num(b.valor), 0);
+            let ismLiq = (ismRec + ismReemb) - ismDesp;
+            let ismBancos = calculateBankBalances('ISMAEL');
+            let ismCards = calculateCards('ISMAEL');
+
+            let lorRec = appData.lancamentos.filter(l => l.resp === 'LORELAY' && (l.tipo === 'Receita' || l.tipo === 'Salário')).reduce((a, b) => a + num(b.valor), 0);
+            let lorReemb = reembolsosDe('LORELAY');
+            let lorDesp = appData.lancamentos.filter(l => l.resp === 'LORELAY' && l.tipo === 'Despesa').reduce((a, b) => a + num(b.valor), 0);
+            let lorLiq = (lorRec + lorReemb) - lorDesp;
+            let lorBancos = calculateBankBalances('LORELAY');
+            let lorCards = calculateCards('LORELAY');
+
+            let totRec = ismRec + lorRec;
+            let totReemb = ismReemb + lorReemb;
+            let totDesp = ismDesp + lorDesp;
+            let totLiq = ismLiq + lorLiq;
+            let totCards = ismCards.total + lorCards.total;
+            let totBancos = ismBancos.totalSaldo + lorBancos.totalSaldo;
+
+            document.getElementById('tbody-titulares').innerHTML = `
+                <tr class="hover:bg-slate-50">
+                    <td class="p-2.5 font-bold text-blue-900">ISMAEL</td>
+                    <td class="p-2.5 text-right font-medium">${fmt(ismRec)}</td>
+                    <td class="p-2.5 text-right font-medium text-emerald-600">${fmt(ismReemb)}</td>
+                    <td class="p-2.5 text-right font-medium text-rose-600">${fmt(ismDesp)}</td>
+                    <td class="p-2.5 text-right font-bold ${ismLiq >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmt(ismLiq)}</td>
+                    <td class="p-2.5 text-right font-medium">${fmt(ismCards.total)}</td>
+                    <td class="p-2.5 text-right font-bold text-blue-950">${fmt(ismBancos.totalSaldo)}</td>
+                </tr>
+                <tr class="hover:bg-slate-50">
+                    <td class="p-2.5 font-bold text-teal-900">LORELAY</td>
+                    <td class="p-2.5 text-right font-medium">${fmt(lorRec)}</td>
+                    <td class="p-2.5 text-right font-medium text-emerald-600">${fmt(lorReemb)}</td>
+                    <td class="p-2.5 text-right font-medium text-rose-600">${fmt(lorDesp)}</td>
+                    <td class="p-2.5 text-right font-bold ${lorLiq >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmt(lorLiq)}</td>
+                    <td class="p-2.5 text-right font-medium">${fmt(lorCards.total)}</td>
+                    <td class="p-2.5 text-right font-bold text-teal-950">${fmt(lorBancos.totalSaldo)}</td>
+                </tr>
+                <tr class="bg-slate-100 font-extrabold text-slate-900 border-t-2">
+                    <td class="p-2.5">TOTAL GERAL</td>
+                    <td class="p-2.5 text-right">${fmt(totRec)}</td>
+                    <td class="p-2.5 text-right text-emerald-700">${fmt(totReemb)}</td>
+                    <td class="p-2.5 text-right text-rose-700">${fmt(totDesp)}</td>
+                    <td class="p-2.5 text-right">${fmt(totLiq)}</td>
+                    <td class="p-2.5 text-right">${fmt(totCards)}</td>
+                    <td class="p-2.5 text-right text-indigo-900">${fmt(totBancos)}</td>
+                </tr>
+            `;
+        }
+
+        function renderBancosCartoes() {
+            // Ismael
+            let ismB = calculateBankBalances('ISMAEL');
+            let ismC = calculateCards('ISMAEL');
+
+            document.getElementById('tbody-bancos-ismael').innerHTML = ismB.rows.map(r => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-1 px-1.5 font-medium">${esc(r.banco)}</td>
+                    <td class="py-1 px-1.5 text-right text-slate-600">${fmt(r.ent)}</td>
+                    <td class="py-1 px-1.5 text-right text-slate-600">${fmt(r.sai)}</td>
+                    <td class="py-1 px-1.5 text-right font-bold ${r.saldo >= 0 ? 'text-slate-900' : 'text-rose-600'}">${fmt(r.saldo)}</td>
+                </tr>
+            `).join('');
+            document.getElementById('tfoot-bancos-ismael').innerHTML = `
+                <tr>
+                    <td class="py-1.5 px-1.5">TOTAL</td>
+                    <td class="py-1.5 px-1.5 text-right">${fmt(ismB.totalEntradas)}</td>
+                    <td class="py-1.5 px-1.5 text-right">${fmt(ismB.totalSaidas)}</td>
+                    <td class="py-1.5 px-1.5 text-right text-blue-900">${fmt(ismB.totalSaldo)}</td>
+                </tr>
+            `;
+
+            document.getElementById('tbody-cartoes-ismael').innerHTML = ismC.rows.map(r => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-1 px-1.5 font-medium">${esc(r.cartao)}</td>
+                    <td class="py-1 px-1.5 text-right font-bold text-rose-700">${fmt(r.gasto)}</td>
+                </tr>
+            `).join('');
+            document.getElementById('tfoot-cartoes-ismael').innerHTML = `
+                <tr>
+                    <td class="py-1.5 px-1.5">TOTAL</td>
+                    <td class="py-1.5 px-1.5 text-right text-rose-900">${fmt(ismC.total)}</td>
+                </tr>
+            `;
+
+            // Lorelay
+            let lorB = calculateBankBalances('LORELAY');
+            let lorC = calculateCards('LORELAY');
+
+            document.getElementById('tbody-bancos-lorelay').innerHTML = lorB.rows.map(r => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-1 px-1.5 font-medium">${esc(r.banco)}</td>
+                    <td class="py-1 px-1.5 text-right text-slate-600">${fmt(r.ent)}</td>
+                    <td class="py-1 px-1.5 text-right text-slate-600">${fmt(r.sai)}</td>
+                    <td class="py-1 px-1.5 text-right font-bold ${r.saldo >= 0 ? 'text-slate-900' : 'text-rose-600'}">${fmt(r.saldo)}</td>
+                </tr>
+            `).join('');
+            document.getElementById('tfoot-bancos-lorelay').innerHTML = `
+                <tr>
+                    <td class="py-1.5 px-1.5">TOTAL</td>
+                    <td class="py-1.5 px-1.5 text-right">${fmt(lorB.totalEntradas)}</td>
+                    <td class="py-1.5 px-1.5 text-right">${fmt(lorB.totalSaidas)}</td>
+                    <td class="py-1.5 px-1.5 text-right text-teal-900">${fmt(lorB.totalSaldo)}</td>
+                </tr>
+            `;
+
+            document.getElementById('tbody-cartoes-lorelay').innerHTML = lorC.rows.map(r => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-1 px-1.5 font-medium">${esc(r.cartao)}</td>
+                    <td class="py-1 px-1.5 text-right font-bold text-rose-700">${fmt(r.gasto)}</td>
+                </tr>
+            `).join('');
+            document.getElementById('tfoot-cartoes-lorelay').innerHTML = `
+                <tr>
+                    <td class="py-1.5 px-1.5">TOTAL</td>
+                    <td class="py-1.5 px-1.5 text-right text-rose-900">${fmt(lorC.total)}</td>
+                </tr>
+            `;
+        }
+
+        function renderDespesasFixas() {
+            const fixas = [
+                { nome: "Neoenergia", finalidade: "Energia Elétrica" },
+                { nome: "Caesb", finalidade: "Água e Esgoto" },
+                { nome: "Vivo", finalidade: "Telefonia / Celular / Fibra" },
+                { nome: "Claro", finalidade: "Internet / TV" },
+                { nome: "TIM", finalidade: "Telefonia Móvel" },
+                { nome: "Nio Fibra", finalidade: "Internet Fibra Óptica" },
+                { nome: "Prestação da Casa", finalidade: "Financiamento Imobiliário" },
+                { nome: "Condomínio", finalidade: "Taxa Condominial" },
+                { nome: "Outros", finalidade: "Outras Despesas Fixas" }
+            ];
+
+            // Cada despesa é contada uma única vez (na primeira categoria que casar),
+            // evitando que um mesmo lançamento entre em duas linhas.
+            const totalPorNome = new Map();
+            appData.lancamentos.filter(l => l.tipo === 'Despesa').forEach(l => {
+                const desc = String(l.desc || '').toLowerCase();
+                if (!desc) return;
+                const alvo = fixas.find(f => desc.includes(f.nome.toLowerCase()));
+                if (!alvo) return;
+                totalPorNome.set(alvo.nome, (totalPorNome.get(alvo.nome) || 0) + num(l.valor));
+            });
+
+            let total = 0;
+            document.getElementById('tbody-despesas-fixas').innerHTML = fixas.map((f, i) => {
+                let pago = totalPorNome.get(f.nome) || 0;
+                total += pago;
+                return `
+                    <tr class="${i % 2 === 1 ? 'bg-slate-50' : 'bg-white'} hover:bg-blue-50/50">
+                        <td class="p-2.5 font-medium text-slate-800">${esc(f.nome)}</td>
+                        <td class="p-2.5 text-right font-bold text-rose-700">${fmt(pago)}</td>
+                        <td class="p-2.5 text-slate-500">${esc(f.finalidade)}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('tfoot-despesas-fixas').innerHTML = `
+                <tr>
+                    <td class="p-2.5">TOTAL DE DESPESAS FIXAS</td>
+                    <td class="p-2.5 text-right text-rose-900 font-extrabold">${fmt(total)}</td>
+                    <td class="p-2.5 text-slate-500">Contas Estruturais da Casa</td>
+                </tr>
+            `;
+        }
+
+        function renderLancamentosTable() {
+            document.getElementById('tbody-lancamentos').innerHTML = appData.lancamentos.map((l, i) => `
+                <tr class="${i % 2 === 1 ? 'bg-sky-50/50' : 'bg-white'} hover:bg-sky-100/50">
+                    <td class="p-2.5 whitespace-nowrap">${esc(l.data)}</td>
+                    <td class="p-2.5"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${l.tipo === 'Despesa' ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}">${esc(l.tipo)}</span></td>
+                    <td class="p-2.5 font-semibold">${esc(l.resp)}</td>
+                    <td class="p-2.5 font-medium text-slate-800">${esc(l.desc)}</td>
+                    <td class="p-2.5 text-slate-600">${esc(l.forma)}</td>
+                    <td class="p-2.5 font-medium text-blue-900">${esc(l.banco || l.cartao || '-')}</td>
+                    <td class="p-2.5 text-right font-bold ${l.tipo === 'Despesa' ? 'text-rose-600' : 'text-emerald-600'}">${fmt(l.valor)}</td>
+                    <td class="p-2.5 text-center">
+                        <button type="button" data-action="del-lancamento" data-id="${esc(l.id)}" aria-label="Excluir lançamento ${esc(l.desc)}" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderReceberTable() {
+            let totPago = appData.receber.reduce((a, b) => a + num(b.valor), 0);
+            let totGeral = appData.receber.reduce((a, b) => a + num(b.total), 0);
+            let totRest = totGeral - totPago;
+
+            document.getElementById('tbody-receber').innerHTML = appData.receber.length === 0
+                ? `<tr><td colspan="8" class="p-4 text-center text-slate-500">Nenhum reembolso a receber cadastrado.</td></tr>`
+                : appData.receber.map((r, i) => `
+                <tr class="${i % 2 === 1 ? 'bg-emerald-50/40' : 'bg-white'} hover:bg-emerald-50">
+                    <td class="p-2.5 whitespace-nowrap">${esc(r.data)}</td>
+                    <td class="p-2.5 font-semibold">${esc(r.parcela)}</td>
+                    <td class="p-2.5 font-bold text-slate-800">${esc(r.nome)}</td>
+                    <td class="p-2.5 text-right font-extrabold text-emerald-700">${fmt(r.valor)}</td>
+                    <td class="p-2.5 font-medium text-blue-900">${esc(r.banco)}</td>
+                    <td class="p-2.5 text-right text-slate-600">${fmt(r.total - r.valor)}</td>
+                    <td class="p-2.5 text-right font-bold text-slate-900">${fmt(r.total)}</td>
+                    <td class="p-2.5 text-center">
+                        <button type="button" data-action="del-receber" data-id="${esc(r.id)}" aria-label="Excluir reembolso ${esc(r.nome)}" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+
+            document.getElementById('tfoot-receber').innerHTML = `
+                <tr>
+                    <td colspan="3" class="p-2.5">TOTAL GERAL A RECEBER</td>
+                    <td class="p-2.5 text-right text-emerald-900">${fmt(totPago)}</td>
+                    <td></td>
+                    <td class="p-2.5 text-right">${fmt(totRest)}</td>
+                    <td class="p-2.5 text-right text-emerald-950">${fmt(totGeral)}</td>
+                    <td></td>
+                </tr>
+            `;
+        }
+
+        function renderPagarTable() {
+            let totPago = appData.pagar.reduce((a, b) => a + num(b.valor), 0);
+            let totGeral = appData.pagar.reduce((a, b) => a + num(b.total), 0);
+            let totRest = totGeral - totPago;
+
+            document.getElementById('tbody-pagar').innerHTML = appData.pagar.length === 0 
+                ? `<tr><td colspan="8" class="p-4 text-center text-slate-500">Nenhum débito a pagar cadastrado.</td></tr>`
+                : appData.pagar.map((p, i) => `
+                <tr class="${i % 2 === 1 ? 'bg-rose-50/40' : 'bg-white'} hover:bg-rose-50">
+                    <td class="p-2.5 whitespace-nowrap">${esc(p.data)}</td>
+                    <td class="p-2.5 font-semibold">${esc(p.parcela)}</td>
+                    <td class="p-2.5 font-bold text-slate-800">${esc(p.nome)}</td>
+                    <td class="p-2.5 text-right font-extrabold text-rose-700">${fmt(p.valor)}</td>
+                    <td class="p-2.5 font-medium text-slate-700">${esc(p.banco)}</td>
+                    <td class="p-2.5 text-right text-slate-600">${fmt(p.total - p.valor)}</td>
+                    <td class="p-2.5 text-right font-bold text-slate-900">${fmt(p.total)}</td>
+                    <td class="p-2.5 text-center">
+                        <button type="button" data-action="del-pagar" data-id="${esc(p.id)}" aria-label="Excluir débito ${esc(p.nome)}" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+
+            document.getElementById('tfoot-pagar').innerHTML = `
+                <tr>
+                    <td colspan="3" class="p-2.5">TOTAL A PAGAR (VISUAL)</td>
+                    <td class="p-2.5 text-right text-rose-900">${fmt(totPago)}</td>
+                    <td></td>
+                    <td class="p-2.5 text-right">${fmt(totRest)}</td>
+                    <td class="p-2.5 text-right text-rose-950">${fmt(totGeral)}</td>
+                    <td></td>
+                </tr>
+            `;
+        }
+
+        function renderMensalTable() {
+            const meses = ["01/2026", "02/2026", "03/2026", "04/2026", "05/2026", "06/2026", "07/2026", "08/2026", "09/2026", "10/2026", "11/2026", "12/2026"];
+            let tRec = 0, tReemb = 0, tDesp = 0, tLiq = 0, tIsm = 0, tLor = 0, tCard = 0;
+
+            document.getElementById('tbody-mensal').innerHTML = meses.map((m, i) => {
+                let [mes, ano] = m.split('/');
+                let lancsMes = appData.lancamentos.filter(l => String(l.data || '').startsWith(`${ano}-${mes}`));
+                let rec = lancsMes.filter(l => l.tipo === 'Receita' || l.tipo === 'Salário').reduce((a, b) => a + num(b.valor), 0);
+                let reemb = appData.receber.filter(r => String(r.data || '').startsWith(`${ano}-${mes}`)).reduce((a, b) => a + num(b.valor), 0)
+                    + lancsMes.filter(l => l.tipo === 'Reembolso').reduce((a, b) => a + num(b.valor), 0);
+                let desp = lancsMes.filter(l => l.tipo === 'Despesa').reduce((a, b) => a + num(b.valor), 0);
+                let liq = (rec + reemb) - desp;
+                let ism = lancsMes.filter(l => l.resp === 'ISMAEL' && l.tipo === 'Despesa').reduce((a, b) => a + num(b.valor), 0);
+                let lor = lancsMes.filter(l => l.resp === 'LORELAY' && l.tipo === 'Despesa').reduce((a, b) => a + num(b.valor), 0);
+                let card = lancsMes.filter(l => l.tipo === 'Despesa' && l.cartao).reduce((a, b) => a + num(b.valor), 0);
+
+                tRec += rec; tReemb += reemb; tDesp += desp; tLiq += liq; tIsm += ism; tLor += lor; tCard += card;
+
+                return `
+                    <tr class="${i % 2 === 1 ? 'bg-purple-50/40' : 'bg-white'} hover:bg-purple-50">
+                        <td class="p-2.5 font-bold text-slate-800">${esc(m)}</td>
+                        <td class="p-2.5 text-right text-slate-700">${fmt(rec)}</td>
+                        <td class="p-2.5 text-right text-emerald-700">${fmt(reemb)}</td>
+                        <td class="p-2.5 text-right text-rose-700">${fmt(desp)}</td>
+                        <td class="p-2.5 text-right font-bold ${liq >= 0 ? 'text-emerald-800' : 'text-rose-800'}">${fmt(liq)}</td>
+                        <td class="p-2.5 text-right text-blue-900">${fmt(ism)}</td>
+                        <td class="p-2.5 text-right text-teal-900">${fmt(lor)}</td>
+                        <td class="p-2.5 text-right text-rose-800">${fmt(card)}</td>
+                        <td class="p-2.5 text-center font-bold ${rec+desp === 0 ? 'text-slate-400' : (liq >= 0 ? 'text-emerald-600' : 'text-rose-600')}">
+                            ${rec+desp === 0 ? 'Sem Mov.' : (liq >= 0 ? 'Superávit' : 'Déficit')}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('tfoot-mensal').innerHTML = `
+                <tr>
+                    <td class="p-2.5">TOTAL ANUAL</td>
+                    <td class="p-2.5 text-right">${fmt(tRec)}</td>
+                    <td class="p-2.5 text-right text-emerald-800">${fmt(tReemb)}</td>
+                    <td class="p-2.5 text-right text-rose-800">${fmt(tDesp)}</td>
+                    <td class="p-2.5 text-right font-black">${fmt(tLiq)}</td>
+                    <td class="p-2.5 text-right text-blue-950">${fmt(tIsm)}</td>
+                    <td class="p-2.5 text-right text-teal-950">${fmt(tLor)}</td>
+                    <td class="p-2.5 text-right text-rose-950">${fmt(tCard)}</td>
+                    <td class="p-2.5 text-center text-indigo-900 font-black">${tLiq >= 0 ? 'Superávit' : 'Déficit'}</td>
+                </tr>
+            `;
+        }
+
+        // ===================== Action Handlers =====================
+        function saveLancamento(e) {
+            e.preventDefault();
+            const valor = parseFloat(document.getElementById('lanc-valor').value);
+            if (!Number.isFinite(valor) || valor <= 0) {
+                alert('Informe um valor maior que zero.');
+                return;
+            }
+            appData.lancamentos.push({
+                id: novoId(),
+                data: document.getElementById('lanc-data').value,
+                tipo: document.getElementById('lanc-tipo').value,
+                resp: document.getElementById('lanc-resp').value,
+                desc: document.getElementById('lanc-desc').value.trim(),
+                forma: document.getElementById('lanc-forma').value,
+                banco: document.getElementById('lanc-banco').value,
+                cartao: document.getElementById('lanc-cartao').value,
+                valor: valor
+            });
+            closeModal('modal-lancamento');
+            e.target.reset();
+            persist();
+        }
+
+        function deleteLancamento(id) {
+            if (confirm('Deseja excluir este lançamento?')) {
+                appData.lancamentos = appData.lancamentos.filter(l => String(l.id) !== String(id));
+                persist();
+            }
+        }
+
+        function saveReceber(e) {
+            e.preventDefault();
+            const valor = parseFloat(document.getElementById('rec-valor').value);
+            const total = parseFloat(document.getElementById('rec-total').value);
+            if (!Number.isFinite(valor) || valor < 0) {
+                alert('Informe um valor válido para o valor pago/recebido.');
+                return;
+            }
+            if (!Number.isFinite(total) || total <= 0) {
+                alert('Informe um valor total maior que zero.');
+                return;
+            }
+            if (valor > total) {
+                alert('O valor pago/recebido não pode ser maior que o valor total.');
+                return;
+            }
+            appData.receber.push({
+                id: novoId(),
+                data: document.getElementById('rec-data').value,
+                parcela: document.getElementById('rec-parcela').value.trim(),
+                nome: document.getElementById('rec-nome').value.trim(),
+                valor: valor,
+                banco: document.getElementById('rec-banco').value,
+                total: total
+            });
+            closeModal('modal-receber');
+            e.target.reset();
+            persist();
+        }
+
+        function deleteReceber(id) {
+            if (confirm('Deseja excluir este reembolso?')) {
+                appData.receber = appData.receber.filter(r => String(r.id) !== String(id));
+                persist();
+            }
+        }
+
+        function savePagar(e) {
+            e.preventDefault();
+            const valor = parseFloat(document.getElementById('pag-valor').value);
+            const total = parseFloat(document.getElementById('pag-total').value);
+            if (!Number.isFinite(valor) || valor < 0) {
+                alert('Informe um valor válido para o valor já pago.');
+                return;
+            }
+            if (!Number.isFinite(total) || total <= 0) {
+                alert('Informe um valor total maior que zero.');
+                return;
+            }
+            if (valor > total) {
+                alert('O valor já pago não pode ser maior que o valor total.');
+                return;
+            }
+            appData.pagar.push({
+                id: novoId(),
+                data: document.getElementById('pag-data').value,
+                parcela: document.getElementById('pag-parcela').value.trim(),
+                nome: document.getElementById('pag-nome').value.trim(),
+                valor: valor,
+                banco: document.getElementById('pag-banco').value,
+                total: total
+            });
+            closeModal('modal-pagar');
+            e.target.reset();
+            persist();
+        }
+
+        function deletePagar(id) {
+            if (confirm('Deseja excluir este débito?')) {
+                appData.pagar = appData.pagar.filter(p => String(p.id) !== String(id));
+                persist();
+            }
+        }
+
+        // Ações de exclusão via delegação (data-action/data-id), sem interpolar
+        // o id dentro de um atributo onclick (evita injeção de código).
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-action]');
+            if (!btn) return;
+            const id = btn.getAttribute('data-id');
+            const acao = btn.getAttribute('data-action');
+            if (acao === 'del-lancamento') deleteLancamento(id);
+            else if (acao === 'del-receber') deleteReceber(id);
+            else if (acao === 'del-pagar') deletePagar(id);
+        });
+
+        // ===================== Export / Import =====================
+        function exportJSON() {
+            try {
+                const conteudo = JSON.stringify(appData, null, 2);
+                const blob = new Blob([conteudo], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const hoje = new Date();
+                const dataArquivo = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+                const downloadAnchor = document.createElement('a');
+                downloadAnchor.setAttribute("href", url);
+                downloadAnchor.setAttribute("download", `controle_financeiro_${dataArquivo}.json`);
+                document.body.appendChild(downloadAnchor);
+                downloadAnchor.click();
+                downloadAnchor.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } catch (e) {
+                alert('Não foi possível gerar o arquivo de exportação.');
+            }
+        }
+
+        function importJSON(event) {
+            const input = event.target;
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const fileReader = new FileReader();
+            fileReader.onload = function() {
+                try {
+                    const parsed = JSON.parse(fileReader.result);
+                    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                        alert('Arquivo JSON inválido!');
+                        return;
+                    }
+                    if (!Array.isArray(parsed.lancamentos) || !Array.isArray(parsed.receber) || !Array.isArray(parsed.pagar)) {
+                        alert('Arquivo JSON inválido: faltam as listas lancamentos, receber e pagar.');
+                        return;
+                    }
+                    const limpo = sanitizeData(parsed);
+                    if (!confirm('Importar substituirá todos os dados atuais deste aparelho. Deseja continuar?')) return;
+                    appData = limpo;
+                    persist();
+                    alert('Dados sincronizados e importados com sucesso!');
+                    closeModal('modal-sync');
+                } catch(e) {
+                    alert('Erro ao processar arquivo.');
+                } finally {
+                    // Libera o mesmo arquivo para nova importação.
+                    input.value = '';
+                }
+            };
+            fileReader.readAsText(file);
+        }
+
+        // ===================== Initial Load =====================
+        try { localStorage.removeItem(CLOUD_ID_KEY); } catch (e) {}
+        renderAll();
+    </script>
+</body>
+</html>
